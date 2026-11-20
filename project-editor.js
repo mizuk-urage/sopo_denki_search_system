@@ -1,0 +1,380 @@
+// Only explicit edits are included in settings. The underlying PDF records stay local.
+export function makeEditor({draft,changed,el,button,sources,showProof,status}){
+  const {config,identity,effective,relevant}=ProjectTools;
+  const root=document.getElementById("projects"),prefs=document.getElementById("filter-settings");
+  const c=()=>draft().projects??=config(draft());
+  let area="outdoor",column="outdoorCircuit",query="",region="",missing=false,match="",value="";
+  let rows=[],selected=new Set(),undo=[],last=null,epoch=0;
+  function select(parent,label,pairs,current,change){
+    const wrap=el("label",label+" ",parent),s=el("select","",wrap);
+    for(const [id,name] of pairs)s.add(new Option(name,id));
+    s.value=current;
+    s.onchange=()=>change(s.value);return s;
+  }
+  function input(parent,label,v,onchange,type="text"){
+    const wrap=el("label",label+" ",parent),i=el("input","",wrap);
+    i.type=type;i.value=v;i.onchange=()=>onchange(i.value.trim());return i;
+  }
+  function check(parent,label,on,fn){
+    const wrap=el("label","",parent),b=el("input","",wrap);
+    b.type="checkbox";b.checked=on;b.onchange=()=>fn(b.checked);
+    wrap.append(" "+label);return b;
+  }
+  function bar(parent){const e=el("div","",parent);e.className="bar";return e}
+  const uid=()=>crypto.randomUUID();
+  function snapshot(){
+    undo.push(structuredClone({changes:c().changes,attributes:c().attributes}));
+    if(undo.length>20)undo.shift();
+    changed();
+  }
+  function resetSelection(){selected.clear();last=null;match="";value="";missing=false}
+  function editPrefs(){
+    prefs.replaceChildren();
+    const cfg=c();
+    el("h2","個人フラグ",prefs);
+    el("p","名称は全員共通です。旗のオン・オフは年度ごとにこの端末だけに保存します。",prefs);
+    const names=bar(prefs);
+    cfg.flags.forEach((name,i)=>{
+      const x=input(names,"⚑ "+(i+1),name,v=>{cfg.flags[i]=v;changed()});
+      x.maxLength=24;x.parentElement.className="flag-name f"+i;
+    });
+    const year=input(prefs,"年度",cfg.year,v=>{
+      if(!/^\d{4}$/.test(v)||!confirm("年度を変更すると、現在の年度の企画修正・属性の割り当てを新年度に引き継ぎません。必要なら設定を先に書き出してください。")){
+        year.value=cfg.year;return;
+      }
+      cfg.year=v;cfg.changes={};resetSelection();undo=[];changed();
+    });
+    year.size=6;
+    el("h3","絞り込みに使う項目",prefs);
+    const box=bar(prefs);
+    for(const [k,label] of Object.entries({indoor:"屋内使用系統を自動判定",rooms:"控室の系統を含める",region:"エリア",power:"通常電力・0W・未検出",room:"控室の有無"}))
+      check(box,label,cfg[k],v=>{cfg[k]=v;changed()});
+    el("p","屋外使用系統と追加属性の設定は「企画情報」で編集できます。",prefs);
+  }
+  async function open(){
+    const id=++epoch;root.textContent="登録済みの資料を確認しています…";
+    try{
+      const docs=await sources(area);
+      if(id!==epoch)return;
+      rows=[];
+      const seen=new Set();
+      docs.sort((a,b)=>Number(a.doc?.region==="全体")-Number(b.doc?.region==="全体"));
+      for(const {doc,expected} of docs){
+        if(!doc)continue;
+        for(const [page,p] of [...expected].sort(([a],[b])=>a-b)){
+          const key=identity(p,c());
+          if(seen.has(key))continue;
+          seen.add(key);rows.push({doc,page,p,key});
+        }
+      }
+      resetSelection();draw();
+    }catch(e){root.textContent="資料を開けませんでした。"+e.message}
+  }
+  function columns(){
+    const list=[["projectName","企画名"],["organization","団体名"],[area==="indoor"?"location":"tentNumber",area==="indoor"?"実施場所":"テント番号"],
+    ["controlRoom","控室"],["approvedPower","許可電力"],["powerDetails",area==="indoor"?"使用系統":"電ドラ情報"],["region","資料エリア"],["otherText","補足"]];
+    const fields=new Map(list);
+    for(const r of rows)for(const [id,name] of Object.entries(r.p.fieldLabels||{}))
+      if(id.startsWith("extra_"))fields.set(id,name);
+    const t=draft()[area];
+    if(t.enabled)for(const f of t.fields)if(f.id!=="projectNumber")fields.set(f.id==="place"?(area==="indoor"?"location":"tentNumber"):f.id,f.label);
+    return [...fields,...c().attributes.filter(a=>relevant(a,area)).map(a=>[a.id,a.name])];
+  }
+  function attrPanel(parent){
+    const panel=el("details","",parent);
+    el("summary","属性名・選択肢を編集 ／ ＋ 属性を追加",panel);
+    const list=el("div","",panel);
+    function removeField(id,option){
+      for(const [key,row] of Object.entries(c().changes)){
+        if(option&&row[id])row[id]=row[id].filter(x=>x!==option);
+        if(!option||!row[id]?.length)delete row[id];
+        if(!Object.keys(row).length)delete c().changes[key];
+      }
+    }
+    function refreshPanel(){
+      draw();root.querySelector(".attribute-editor").open=true;
+    }
+    panel.className="attribute-editor";
+    function remove(text,fn){
+      if(!confirm(text+"を削除しますか？割り当て済みの値も解除されます。"))return;
+      snapshot();fn();resetSelection();refreshPanel();
+    }
+    for(const a of c().attributes){
+      const line=bar(list);
+      input(line,"属性名",a.name,v=>{snapshot();a.name=v;refreshPanel()});
+      el("small",({both:"共通",indoor:"屋内",outdoor:"屋外"})[a.area],line);
+      for(const [k,l] of [["filter","絞り込み"],["show","企画ページ"]])check(line,l,a[k],v=>{snapshot();a[k]=v});
+      if(a.id!=="outdoorCircuit")button(line,"属性を削除",()=>remove(a.name,()=>{
+        c().attributes=c().attributes.filter(x=>x!==a);removeField(a.id);
+      }));
+      if(["multi","single"].includes(a.type)){
+        const opts=bar(list);
+        a.options.forEach((o,i)=>{
+          const unit=el("span","",opts);
+          input(unit,"",o.name,v=>{snapshot();o.name=v;refreshPanel()}).size=12;
+          button(unit,"←",()=>{snapshot();a.options.splice(i-1,0,...a.options.splice(i,1));refreshPanel()}).disabled=!i;
+          button(unit,"×",()=>remove(o.name,()=>{a.options.splice(i,1);removeField(a.id,o.id)}));
+        });
+        const add=input(opts,"新しい選択肢","",()=>{});add.size=13;
+        const submit=()=>{
+          const name=add.value.trim();
+          if(!name||name==="未設定"||a.options.some(o=>o.name===name))return status("選択肢は空欄や重複を避けてください。",true);
+          snapshot();const id=uid();a.options.push({id,name});
+          if(relevant(a,area)){column=a.id;value=id;match=""}
+          refreshPanel();
+        };
+        button(opts,"＋ 選択肢",submit);add.onkeydown=e=>{if(e.key==="Enter"&&!e.isComposing)submit()};
+      }
+    }
+    const row=bar(panel);
+    const name=input(row,"追加する属性名","",()=>{});
+    const type=select(row,"形式",[["multi","複数選択"],["single","単一選択"],["text","自由記述"],["number","数値"]],"multi",()=>{});
+    const scope=select(row,"対象",[[area,area==="indoor"?"屋内":"屋外"],["both","共通"]],area,()=>{});
+    button(row,"＋ 属性を追加",()=>{
+      if(!name.value.trim()||c().attributes.some(a=>a.name===name.value.trim()))return status("属性名を確認してください。",true);
+      snapshot();matrix=["multi","single"].includes(type.value);column="attr_"+uid();resetSelection();
+      c().attributes.push({id:column,name:name.value.trim(),type:type.value,area:scope.value,filter:true,show:true,options:[]});refreshPanel();
+    });
+  }
+  const picked=new Map();
+  function assignmentGrid(card,a,undoButton){
+    const setup=bar(card);
+    const name=input(setup,a.id==="outdoorCircuit"?"系統名":"選択肢名","",()=>{});
+    name.placeholder=a.id==="outdoorCircuit"?"例：東側 A":"追加する選択肢";
+    name.maxLength=80;
+    function add(){
+      const label=name.value.trim();
+      if(!label||label==="未設定"||a.options.some(o=>o.name.trim()===label)){
+        status("空欄・重複・「未設定」は使えません。",true);name.focus();return;
+      }
+      snapshot();const id=uid();a.options.push({id,name:label});
+      picked.set(a.id,id);draw();
+      root.querySelector(".choice-palette [aria-pressed=true]").scrollIntoView({block:"nearest"});
+      root.querySelector(".add-choice input").focus();
+    }
+    setup.classList.add("add-choice");
+    button(setup,a.id==="outdoorCircuit"?"＋ 系統を追加":"＋ 選択肢を追加",add);
+    name.onkeydown=e=>{if(e.key==="Enter"&&!e.isComposing)add()};
+    const kind=a.id==="outdoorCircuit"?"系統":"選択肢";
+    el("p","① "+kind+"を選ぶ　② 企画のマスを押して割り当てる。もう一度押すと解除します。"+(a.type==="multi"?"ほかの割り当ては残ります。":"すでに選んだ値は置き換わります。")+"「この端末に適用」で保存します。",card);
+    const palette=bar(card);palette.classList.add("choice-palette");
+    palette.setAttribute("role","group");palette.setAttribute("aria-label",kind+"を選ぶ");
+    let active=a.options.find(o=>o.id===picked.get(a.id));
+    const choices=a.options.map(o=>{
+      const b=button(palette,o.name,()=>{
+        active=o;picked.set(a.id,o.id);syncPalette();syncRows();
+      });
+      b.setAttribute("aria-label",o.name);
+      return {o,b,count:el("small","",b)};
+    });
+    function syncPalette(){
+      for(const {o,b} of choices)b.setAttribute("aria-pressed",String(active===o));
+    }
+    syncPalette();
+    if(!choices.length)el("small","上の入力欄から"+kind+"を追加してください。",palette);
+    let syncRows=()=>{};
+    const tools=bar(card);
+    const search=input(tools,"企画を検索",query,()=>{},"search");
+    search.placeholder="企画番号・企画名・場所";
+    search.oninput=()=>{query=search.value;paint()};
+    const regions=[...new Set(rows.map(r=>r.doc.region).filter(Boolean))];
+    select(tools,"資料",[["","全エリア"],...regions.map(r=>[r,r])],region,v=>{region=v;paint()});
+    check(tools,"未設定のみ",missing,v=>{missing=v;paint()});
+    const total=el("strong","",tools);
+    const wrap=el("div","",card);wrap.className="assign-grid";
+    const ids=r=>c().changes[r.key]?.[a.id]||[];
+    const norm=s=>s.normalize("NFKC").toLowerCase().replace(/\s/g,"");
+    function recount(visible){
+      total.textContent=visible.length+"件表示 ／ 未設定 "+visible.filter(r=>!ids(r).length).length+"件";
+      const counts=new Map();
+      for(const r of rows)for(const id of ids(r))counts.set(id,(counts.get(id)||0)+1);
+      for(const {o,count} of choices)count.textContent=" "+(counts.get(o.id)||0)+"件";
+    }
+    function paint(){
+      const visible=rows.filter(r=>{
+        if(region&&region!==r.doc.region||missing&&ids(r).length)return false;
+        const p=effective(r.p,c());
+        return norm([p.projectName,p.projectNumber,p.location,p.tentNumber,p.organization].join(" ")).includes(norm(query));
+      });
+      syncRows=()=>{};
+      wrap.replaceChildren();
+      recount(visible);
+      if(!visible.length){
+        el("p",rows.length?"条件に一致する企画がありません。":"「資料の登録」で電力シートを登録してください。",wrap);return;
+      }
+      const table=el("table","",wrap);table.setAttribute("aria-label",a.name+"の割り当て");
+      const head=table.createTHead().insertRow(),body=table.createTBody();
+      el("th","企画番号・企画名",head);
+      const current=el("th","",head);
+      el("th","割り当て済み",head);
+      const updates=[];
+      syncRows=()=>{
+        current.textContent=active?"選択中 · "+active.name:kind+"を選択";
+        for(const sync of updates)sync();
+      };
+      for(const r of visible){
+        const p=effective(r.p,c()),tr=body.insertRow();
+        const title=el("th","",tr);title.scope="row";
+        el("strong",p.projectNumber+"　"+p.projectName,title);
+        const sub=el("small","",title);
+        sub.append([r.doc.region,area==="indoor"?p.location:p.tentNumber?"テント "+p.tentNumber:""].filter(Boolean).join(" · ")+" ");
+        button(sub,"原本 p."+r.page,()=>showProof(r.doc,r.page,{enabled:false}));
+        const b=button(tr.insertCell(),"",()=>{
+          if(!active)return;
+          snapshot();undoButton.disabled=false;
+          const row=c().changes[r.key]??={},old=ids(r),id=active.id;
+          const next=old.includes(id)?old.filter(x=>x!==id):a.type==="multi"?[...old,id]:[id];
+          if(next.length)row[a.id]=next;else delete row[a.id];
+          if(!Object.keys(row).length)delete c().changes[r.key];
+          if(missing)paint();else{sync();recount(visible)}
+        });
+        const assigned=tr.insertCell();
+        function sync(){
+          const on=!!active&&ids(r).includes(active.id);
+          b.disabled=!active;
+          b.setAttribute("aria-label",p.projectNumber+" "+p.projectName+" ／ "+(active?.name||"未選択"));
+          b.setAttribute("aria-pressed",String(on));
+          b.textContent=!active?"—":on?"○":"＋";
+          assigned.textContent=a.options.filter(o=>ids(r).includes(o.id)).map(o=>o.name).join("、")||"未設定";
+        }
+        updates.push(sync);
+      }
+      syncRows();
+    }
+    paint();
+  }
+  let matrix=true;
+  function draw(){
+    root.replaceChildren();
+    const card=el("article","",root),top=bar(card);
+    el("h2","企画情報",top);
+    select(top,"区分",[["indoor","屋内"],["outdoor","屋外"]],area,v=>{
+      area=v;column=v==="indoor"?"powerDetails":"outdoorCircuit";query=region="";open();
+    });
+    button(top,"再読込",open);
+    const undoButton=button(top,"元に戻す",()=>{
+      const old=root.querySelector(".assign-grid");
+      Object.assign(c(),undo.pop());resetSelection();draw();
+      const grid=root.querySelector(".assign-grid");
+      if(grid&&old){grid.scrollLeft=old.scrollLeft;grid.scrollTop=old.scrollTop}
+    });
+    undoButton.disabled=!undo.length;
+    const choices=c().attributes.filter(a=>relevant(a,area)&&["multi","single"].includes(a.type));
+    const tabs=bar(card);tabs.classList.add("edit-tabs");
+    if(matrix&&!choices.some(a=>a.id===column))column=choices[0]?.id||column;
+    for(const a of choices){
+      const tab=button(tabs,a.name,()=>{matrix=true;column=a.id;resetSelection();draw()});
+      tab.classList.toggle("active",matrix&&column===a.id);
+    }
+    button(tabs,"企画情報の修正・一括編集",()=>{matrix=false;column="projectName";resetSelection();draw()}).classList.toggle("active",!matrix||!choices.length);
+    if(matrix&&choices.length){
+      assignmentGrid(card,choices.find(a=>a.id===column),undoButton);
+      attrPanel(card);
+      el("p","アップロードすると、企画番号・割り当て・修正値が公開されます。",card);
+      return;
+    }
+    el("p","資料ごとにページ順で表示します。修正したセルはオレンジ色になります。企画番号は固定です。アップロードすると修正値と割り当ては公開されます。",card);
+    attrPanel(card);
+    const cols=columns();
+    if(!cols.some(([id])=>id===column))column="projectName";
+    const a=c().attributes.find(x=>x.id===column);
+    const choice=a&&["single","multi"].includes(a.type);
+    const action=bar(card);
+    select(action,"編集する項目",cols,column,v=>{column=v;resetSelection();draw()});
+    if(choice){
+      if(!a.options.length)el("small","上の「属性名・選択肢を編集」で選択肢を追加してください。",action);
+      select(action,"値",[["","選択してください"],...a.options.map(o=>[o.id,o.name])],value,v=>{value=v;selected.clear();last=null;paint()});
+    }else{
+      const val=input(action,"修正値",value,()=>{},a?.type==="number"?"number":"text");
+      val.oninput=()=>value=val.value.trim();
+    }
+    const apply=button(action,a?.type==="multi"?"選択行に追加":"選択行に設定",()=>update("set"));
+    if(a?.type==="multi")button(action,"選択した値だけ外す",()=>update("remove"));
+    button(action,a?"割り当て解除":"原本に戻す",()=>update("clear"));
+    const toolbar=bar(card);
+    const q=input(toolbar,"検索",query,()=>{});q.type="search";
+    q.oninput=()=>{query=q.value;selected.clear();last=null;paint()};
+    const regions=[...new Set(rows.map(r=>r.doc.region).filter(Boolean))];
+    select(toolbar,"資料",[["","全エリア"],...regions.map(r=>[r,r])],region,v=>{region=v;selected.clear();last=null;paint()});
+    check(toolbar,"未設定のみ",missing,v=>{missing=v;selected.clear();last=null;paint()});
+    if(choice)select(toolbar,"設定済みの値",[["","すべて"],...a.options.map(o=>[o.id,o.name])],match,v=>{match=v;selected.clear();last=null;paint()});
+    const count=el("small","",toolbar);
+    const wrap=el("div","",card);wrap.className="sheet-table";
+    let visible=[];
+    const get=(p,id)=>id.startsWith("extra_")?p.extraFields?.[id]:p.attributes[id]?.join("、")??p[id]??"";
+    function update(mode){
+      if(!selected.size)return status("編集対象を選択してください。",true);
+      if(mode!=="clear"&&!value)return status("値を入力または選択してください。",true);
+      snapshot();
+      for(const k of selected){
+        const row=c().changes[k]??={};
+        if(mode==="clear")delete row[column];
+        else if(a?.type==="multi"){
+          const set=new Set(row[column]||[]);
+          if(mode==="remove")set.delete(value);else set.add(value);
+          if(set.size)row[column]=[...set];else delete row[column];
+        }else row[column]=choice?[value]:value;
+        if(!Object.keys(row).length)delete c().changes[k];
+      }
+      const n=selected.size;selected.clear();last=null;draw();status(n+"件を編集しました。「この端末に適用」で保存してください。");
+    }
+    function paint(){
+      const norm=s=>s.normalize("NFKC").toLowerCase().replace(/\s/g,"");
+      visible=rows.map(r=>({...r,view:effective(r.p,c())})).filter(r=>
+        (!region||r.doc.region===region)&&(!match||c().changes[r.key]?.[column]?.includes(match))&&
+        (!missing||!get(r.view,column))&&norm([r.p.projectNumber,...cols.map(([k])=>get(r.view,k))].join(" ")).includes(norm(query)));
+      wrap.replaceChildren();
+      if(!visible.length){
+        el("p",rows.length?"条件に一致する企画がありません。":"このブラウザーで電力シートを登録すると企画が表示されます。",wrap);
+        count.textContent="0件";apply.disabled=true;return;
+      }
+      const table=el("table","",wrap),head=table.createTHead().insertRow(),body=table.createTBody();
+      const all=el("input","",el("th","",head));all.type="checkbox";all.title="表示中の企画をすべて選択";
+      el("th","企画番号",head);el("th","原本",head);
+      for(const [id,label] of cols){
+        const cell=el("th",label,head);
+        if(id===column)cell.className="target";
+      }
+      const checks=[];
+      function sync(){
+        for(const [box,key,tr] of checks){box.checked=selected.has(key);tr.classList.toggle("selected",box.checked)}
+        all.checked=selected.size===visible.length;all.indeterminate=!!selected.size&&!all.checked;
+        count.textContent=visible.length+"件中 "+selected.size+"件選択";apply.disabled=!selected.size;
+      }
+      all.onchange=()=>{selected=new Set(all.checked?visible.map(r=>r.key):[]);last=null;sync()};
+      let docId=null;
+      visible.forEach((r,i)=>{
+        if(docId!==r.doc.id){
+          docId=r.doc.id;
+          const header=body.insertRow().insertCell();header.colSpan=cols.length+3;
+          header.className="doc-group";header.textContent=[r.doc.region,r.doc.name].filter(Boolean).join(" ｜ ");
+        }
+        const tr=body.insertRow(),box=el("input","",tr.insertCell());
+        box.type="checkbox";box.setAttribute("aria-label",r.p.projectNumber+" を選択");
+        checks.push([box,r.key,tr]);
+        tr.insertCell().textContent=r.p.projectNumber;
+        button(tr.insertCell(),"p."+r.page,()=>showProof(r.doc,r.page,{enabled:false}));
+        for(const [id] of cols){
+          const cell=tr.insertCell();
+          cell.textContent=get(r.view,id)||"—";
+          if(id===column)cell.classList.add("target");
+          if(c().changes[r.key]?.[id]!==undefined){
+            cell.classList.add("amended");cell.title="元の値："+(get({...r.p,attributes:{}},id)||"なし");
+          }
+        }
+        tr.onclick=e=>{
+          if(e.target.closest("button"))return;
+          const on=!selected.has(r.key);
+          const from=e.shiftKey&&last!==null?last:i;
+          for(let n=Math.min(i,from);n<=Math.max(i,from);n++){
+            if(on)selected.add(visible[n].key);else selected.delete(visible[n].key);
+          }
+          last=i;sync();
+        };
+      });
+      sync();
+    }
+    paint();
+  }
+  return {open,reset(){epoch++;undo=[];resetSelection();editPrefs()}};
+}

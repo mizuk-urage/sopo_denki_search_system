@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>管理画面 | Sopo Denki</title>
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="admin.css">
+<script src="project-tools.js"></script>
+  <script src="admin-settings.js"></script>
+</head>
+<body>
+<header><div class="bar"><a href="index.html">← 使い方</a><h1>管理画面</h1><small id="version"></small>
+<a href="search.html" target="_blank" rel="noopener">検索を開く ↗</a></div></header>
+<main>
+<p id="gate">PCのブラウザーで開いてください。</p>
+<div id="editor" hidden>
+<div class="toolbar"><div class="bar">
+<nav><button data-tab="sheet">読み取り範囲</button><button data-tab="power">絞り込み要素</button><button data-tab="projects">企画情報</button><button data-tab="help">使い方</button><button data-tab="share">設定の共有</button></nav>
+<button id="apply" class="primary">この端末に適用</button>
+</div><div id="status" role="status"></div></div>
+<section id="sheet">
+<div class="bar">
+<select id="area" aria-label="電力シートの種類"><option value="indoor">屋内</option><option value="outdoor">屋外</option></select>
+<label class="check"><input type="checkbox" id="enabled">枠で読み取る</label>
+<label class="check"><input type="checkbox" id="follow">基準文字列が空の標準枠を自動補正</label>
+<label>企画ページの目印 <input id="marker" size="10" placeholder="空欄で全ページ"></label>
+</div>
+<p>初期設定は各枠の基準文字列に追従します。「枠で読み取る」をオフにすると従来の自動読み取りに戻ります。テンプレートは枠の調整用です。設定は選択中の屋内・屋外の全エリアで共通です。</p>
+<div class="bar preview-actions"><button id="registered" class="primary">読み取りプレビュー</button><small>登録済みの電力シートを編集中の設定で読み取ります。企画情報は変更しません。</small></div>
+<dialog id="inspection" aria-labelledby="inspection-title">
+<div class="bar"><h2 id="inspection-title">読み取りプレビュー</h2><button id="dismiss">閉じる</button></div>
+<p id="summary" role="status"></p>
+<label><input type="checkbox" id="only-missing"> 空欄・未検出のある行だけ表示</label>
+<div id="sheets"></div>
+</dialog>
+<dialog id="original" aria-label="電力シートの原本"><div class="bar"><strong id="original-title"></strong><button id="back-report">一覧に戻る</button></div><div id="proof"></div></dialog>
+<div class="grid">
+<article>
+<div class="bar"><label class="file">テンプレートを選択<input type="file" id="pdf" accept=".pdf,application/pdf"></label><small id="filename">未選択</small>
+<button id="prev" aria-label="前へ">←</button><input type="number" id="page" min="1" value="1" aria-label="ページ"><span id="pages">/ –</span><button id="next" aria-label="次へ">→</button></div>
+<div id="paper"><canvas width="707" height="1000"></canvas><div id="boxes"></div></div>
+</article>
+<aside>
+<article>
+<div class="bar"><h2>読み取り項目</h2><button id="add">＋ 追加</button><button id="copy">複製</button><button id="remove">削除</button></div>
+<p>枠をドラッグして移動し、右下の角で大きさを変えます。番号と企画名は必須です。</p>
+<div id="fields"></div>
+<label>表示する項目名<input id="label"></label>
+<div class="anchor-controls">
+<label>基準文字列<input id="anchor" placeholder="例：企画名（空欄で従来の配置）"></label>
+<label id="bottom-row">下端の基準文字列（任意）<input id="bottom-anchor" placeholder="例：企画実施場所（空欄で高さ固定）"></label>
+<p id="hint" role="status"></p>
+</div>
+<div id="coords"></div>
+<p id="role"></p>
+<div class="bar"><select id="restore" aria-label="削除した標準項目"></select><button id="reset">この種類を初期化</button></div>
+</article>
+<article><div class="bar"><h2>テンプレートの確認</h2><button id="test">テンプレート全ページをテスト</button></div>
+<p id="result"></p><div id="report"></div></article>
+</aside>
+</div>
+</section>
+<section id="power" hidden><article><h2>大電力として表示する条件</h2><p>括弧内と外の大きい方で判定します。検索結果のオレンジ枠と「大電力」絞り込みの両方に適用されます。</p><div id="rules"></div></article><article id="filter-settings"></article></section>
+<section id="projects" hidden></section>
+<section id="help" hidden><div class="grid"><article><h2>使い方の文章</h2><p>STEP 1 の端末案内とインストール・共有・管理ボタンは固定です。</p><div id="form"></div></article><aside id="preview"></aside></div></section>
+<section id="share" hidden>
+<article><h2>公開用パスワード</h2><p>別のPCでも「アップロード」で共通の公開用パスワードを入力できます。</p></article>
+<article><h2>設定を共有する</h2>
+<p>① 登録済みの電力シートでプレビューし、「この端末に適用」で保存します。検索画面を開き直して確認してください。枠の変更は次回登録から有効です。既存の企画には電力シートの再登録が必要です。</p>
+<p>② 「アップロード」で適用済みの設定を共有します。企画番号・修正値・属性の割り当ては公開されます。PDFと個人のフラグは送信しません。ファイルを書き出して手動で公開することもできます。</p>
+<p>③ 配布先でオンラインで開き直すと、新しい公開設定を取得します。別の公開版に切り替わると端末の試用設定より優先します。</p>
+<button id="publish" class="primary">アップロード</button>
+<button id="download">適用済みの settings.json を書き出す</button></article>
+<article><h2>設定を読み込む</h2><p>ファイルを選ぶと編集中の内容が置き換わります。適用するまで保存されません。公開先に置くのは信頼できる設定ファイルだけにしてください。</p>
+<label class="file">設定ファイルを選ぶ<input type="file" id="upload" accept=".js,.json"></label>
+<button id="revert">端末の試用を解除して公開設定に戻す</button></article>
+</section>
+</div>
+<dialog id="publish-dialog" aria-labelledby="publish-title">
+<h2 id="publish-title">適用済みの設定をアップロード</h2>
+<p>mizuk-urage / sopo_denki_search_system_key の main にある settings.json だけを更新します。公開後は全利用者に反映されます。</p>
+<p id="publish-version"></p><details id="change-list"><summary></summary><pre></pre></details>
+<label>公開用パスワード<input type="password" id="publish-password" autocomplete="off"></label>
+<p id="publish-message" role="status"></p>
+<div class="bar"><button id="confirm-publish" class="primary">アップロードする</button><button id="cancel-publish">閉じる</button></div>
+</dialog>
+</main>
+<script type="module" src="admin.js"></script>
+</body></html>
