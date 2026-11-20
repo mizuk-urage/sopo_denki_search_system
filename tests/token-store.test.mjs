@@ -1,0 +1,12 @@
+import assert from "node:assert/strict";
+import {seal,unlock} from "../token-store.js";
+const password="temporary-test-password",token="github_pat_mock";
+const raw=await seal(token,password);
+assert.ok(!raw.includes(password)&&!raw.includes(token));
+assert.notEqual(raw,await seal(token,password));
+assert.equal(await unlock(raw,password),token);
+await assert.rejects(unlock(raw,"incorrect"));
+const altered=JSON.parse(raw);
+altered.data[0]^=1;
+await assert.rejects(unlock(JSON.stringify(altered),password));
+console.log("token storage tests passed");
