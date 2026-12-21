@@ -54,18 +54,15 @@ function createFilters({input,state,results,render,safe,isLargePowerProject,form
       ["region","エリア",c.region?unique(records.map(p=>p.region)):[],p=>[p.region]],
       ["room","控室",c.room?["あり","なし"]:[],p=>[hasRoom(p)?"あり":"なし"]]
     ];
-    for(const area of ["indoor","outdoor"]){
-      const a=c.attributes.find(x=>x.id==="outdoorCircuit");
-      if(area==="indoor"&&!c.indoor)continue;
-      const rows=records.filter(p=>p.area===area);
-      if(!rows.length)continue;
-      const options=unique(rows.flatMap(p=>p.circuits));
-      if(rows.some(p=>!p.circuits.length))options.push("未設定");
-      groups.push(["circuits",area==="indoor"?"屋内使用系統":a.name,options.map(x=>(area==="indoor"?"屋内 ｜ ":"屋外 ｜ ")+x),
-        p=>(p.circuits.length?p.circuits:["未設定"]).map(x=>(p.area==="indoor"?"屋内 ｜ ":"屋外 ｜ ")+x)]);
+    const indoor=c.indoor?records.filter(p=>p.area==="indoor"):[];
+    if(indoor.length){
+      const options=unique(indoor.flatMap(p=>p.circuits));
+      if(indoor.some(p=>!p.circuits.length))options.push("未設定");
+      groups.push(["circuits","屋内使用系統",options.map(x=>"屋内 ｜ "+x),
+        p=>p.area==="indoor"?(p.circuits.length?p.circuits:["未設定"]).map(x=>"屋内 ｜ "+x):[]]);
     }
     for(const a of c.attributes){
-      if(a.id==="outdoorCircuit")continue;
+      if(a.type!=="multi")continue;
       const opts=unique(records.flatMap(p=>p.attributes[a.id]||[]));
       groups.push([a.id,a.name,[...opts,"未設定"],p=>!p.attributes[a.id]?[]:p.attributes[a.id].length?p.attributes[a.id]:["未設定"]]);
     }

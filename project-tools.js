@@ -2,7 +2,7 @@
 (() => {
   const config=s=>s.projects||{
     year:"2026",flags:["フラグ1","フラグ2","フラグ3"],indoor:true,rooms:true,region:true,power:true,room:true,
-    attributes:[{id:"outdoorCircuit",name:"屋外使用系統",area:"outdoor",type:"multi",filter:true,show:true,options:[]}],
+    attributes:[],
     changes:{}
   };
   const identity=(p,c)=>JSON.stringify([c.year,p.area,String(p.projectNumber??"").trim()]);
@@ -22,10 +22,9 @@
       check(["both","indoor","outdoor"].includes(a.area)&&["multi","single","text","number"].includes(a.type));
       check(typeof a.show==="boolean"&&typeof a.filter==="boolean"&&Array.isArray(a.options));
       check(!a.options.some(o=>o.name==="未設定")&&unique(a.options.map(o=>o.name))&&unique(a.options.map(o=>o.id)),"選択肢の空欄や重複を確認してください");
-      if(a.id==="outdoorCircuit")check(a.area==="outdoor"&&a.type==="multi");
       attrs.set(a.id,a);
     }
-    check(attrs.has("outdoorCircuit")&&c.changes&&typeof c.changes==="object"&&!Array.isArray(c.changes));
+    check(c.changes&&typeof c.changes==="object"&&!Array.isArray(c.changes));
     for(const [key,row] of Object.entries(c.changes)){
       const [year,area,num]=JSON.parse(key);
       check(year===c.year&&["indoor","outdoor"].includes(area)&&typeof num==="string"&&num.length>0&&row&&typeof row==="object"&&!Array.isArray(row));
@@ -96,7 +95,6 @@
       p.circuits=[...new Set([...venue,...control])];
       p.circuitLines=[...venue,...control.map(x=>"控室："+x)];
     }
-    else if(p.area==="outdoor")p.circuits=p.attributes.outdoorCircuit||[];
     return p;
   }
   globalThis.ProjectTools={config,identity,validate,relevant,standard,hasRoom,circuits,effective};

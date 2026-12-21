@@ -34,6 +34,16 @@ function recordFields(record) {
 }
 
 const basicFields=[["projectNumber","企画番号"],["organization","団体名"],["place","実施場所"],["controlRoom","控室"],["approvedPower","使用電力"]];
+function basicRows(record){
+  const room=record.controlRoom||String(record.otherText||"").match(/控室\s*([^。\n]+)/)?.[1]||"";
+  return basicFields.map(([id,label])=>{
+    let value=record[id];
+    if(id==="place")value=globalThis.Sopo.placeText(record);
+    if(id==="controlRoom")value=/^(なし|無|-)$/u.test(room.trim())?"":room;
+    return [label,value===0?"0":value||"なし",id];
+  });
+}
+
 function detailFields(record) {
   const settings=globalThis.sopoAdminSettings;
   const specs=new Map();
@@ -47,10 +57,7 @@ function detailFields(record) {
     }
   }
   const values=new Map(recordFields(record).map(([label,value,id])=>[id,value]));
-  const rows=basicFields.map(([id,label])=>{
-    const value=id==="place"?globalThis.Sopo.placeText(record):record[id];
-    return [label,value===0?"0":value||"なし",id];
-  });
+  const rows=basicRows(record);
   rows.push(["資料エリア",record.region||"なし"]);
   for(const [label,ids] of specs){
     const id=ids[record.area];
@@ -426,9 +433,10 @@ function renderList() {
   results.innerHTML = found.map(record => {
     const areaLabel = record.area === "indoor" ? "屋内" : "屋外";
     const heading = record.projectName || "名称未確認の資料";
-    const power=record.approvedPower ? `<span class="power-reading">${safe(record.fieldLabels?.approvedPower||"許可電力")}：${safe(formatApprovedPower(record.approvedPower))}</span>` : "";
-    const showCircuit=record.area==="indoor"||ProjectTools.config(Sopo.active).attributes.find(a=>a.id==="outdoorCircuit")?.show;
-    const meta = [showCircuit&&record.circuits.length?"系統："+safe(record.circuits.join("、")):"", record.projectNumber ? `企画番号：${safe(record.projectNumber)}` : "企画番号：未登録", record.region ? `資料エリア：${safe(record.region)}` : "", record.tentNumber ? `テント：${safe(record.tentNumber)}` : "", record.location ? `場所：${safe(record.location)}` : "", record.organization ? `団体：${safe(record.organization)}` : "", power].filter(Boolean).join("　 ·  ");
+    const meta=basicRows(record).map(([label,value,id])=>{
+      const power=id==="approvedPower";
+      return `<span${power?' class="power-reading"':""}>${label}：${safe(power?formatApprovedPower(value):value)}</span>`;
+    }).join("　 ·  ");
     return `<article class="card${isLargePowerProject(record)?" power-card-high":""}"><div class="project-heading"><h2><span class="badge ${record.area === "outdoor" ? "outdoor" : ""}">${areaLabel}</span> <a class="title-link" href="project.html#project=${encodeURIComponent(record.id)}">${safe(heading)}</a></h2>${filters.flagsHtml(record)}</div><p class="meta">${meta}</p><a class="detail-link" href="project.html#project=${encodeURIComponent(record.id)}">企画ページを開く →</a></article>`;
   }).join("");
 }
@@ -440,7 +448,7 @@ function renderDetail(id) {
   if (status) status.textContent = "企画ページ";
   const areaLabel = record.area === "indoor" ? "屋内" : "屋外";
   const controlRoom=record.controlRoom||String(record.otherText||"").match(/控室\s*([^。\n]+)/)?.[1]||"";
-  const fields = detailFields({...record,controlRoom:/^(なし|無|-)$/u.test(controlRoom.trim())?"":controlRoom});
+  const fields = detailFields(record);
   if(record.area==="indoor"&&record.circuits.length)fields.push(["判定した系統",record.circuitLines,"circuitLines"]);
   for(const a of ProjectTools.config(Sopo.active).attributes){
     if(record.attributes[a.id])fields.push([a.name,record.attributes[a.id].join("、")||"なし"]);
@@ -483,7 +491,7 @@ function renderDetail(id) {
     const jumpPages=doc.isWiring?matchedPages:doc.pages;
     return `<section class="document-panel"><h3>${safe(doc.label)}</h3><p class="page-links">${pages}</p>${nativePdfLink}<div class="pdf-page-list" data-pdf-src="${safe(href)}" data-pages="${doc.allPages?"":doc.pages.join(",")}" data-all-pages="${doc.allPages?"true":"false"}" data-hit-pages="${matchedPages.join(",")}" data-viewer-id="${viewerId}"></div></section>`;
   }).join("") || '<p class="empty">この企画の関連PDFはまだ登録されていません。</p>';
-  if (results) results.innerHTML = `<a class="back-link" href="search.html">← 検索一覧に戻る</a><article class="card detail-card"><div class="project-heading"><h2><span class="badge ${record.area === "outdoor" ? "outdoor" : ""}">${areaLabel}</span> ${safe(record.projectName || "名称未確認の企画")}</h2>${filters.flagsHtml(record)}</div><h3 class="info-heading">基本情報</h3><dl class="detail-fields">${fieldHtml(fields.slice(0,basicFields.length))}</dl><small class="power-source">使用電力は電力シートの使用許可電力です。</small></article><article class="card supplementary-card"><h3 class="info-heading">補足情報</h3><dl class="detail-fields">${fieldHtml(fields.slice(basicFields.length))}</dl>${record.otherText ? `<p class="detail-note">${safe(record.otherText)}</p>` : ""}</article><h2 class="section-heading">関連資料</h2>${wireNotice}${docHtml}`;
+  if (results) results.innerHTML = `<a class="back-link" href="search.html">← 検索一覧に戻る</a><article class="card detail-card"><div class="project-heading"><h2><span class="badge ${record.area === "outdoor" ? "outdoor" : ""}">${areaLabel}</span> ${safe(record.projectName || "名称未確認の企画")}</h2>${filters.flagsHtml(record)}</div><h3 class="info-heading">基本情報</h3><dl class="detail-fields">${fieldHtml(fields.slice(0,basicFields.length))}</dl></article><article class="card supplementary-card"><h3 class="info-heading">補足情報</h3><dl class="detail-fields">${fieldHtml(fields.slice(basicFields.length))}</dl>${record.otherText ? `<p class="detail-note">${safe(record.otherText)}</p>` : ""}</article><h2 class="section-heading">関連資料</h2>${wireNotice}${docHtml}`;
   renderPdfViews();
 }
 

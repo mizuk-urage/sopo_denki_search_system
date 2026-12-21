@@ -85,4 +85,3 @@ a,.title-link,.detail-link,.back-link,.open-pdf,.page-links a{color:var(--festiv
 #filter-chips button:last-child{background:white}
 @media(max-width:500px){.filters{gap:4px}.filters .filter,#more-filter{padding:8px 6px;flex:auto;font-size:.86rem}}
 .card .info-heading{font-size:1rem;color:var(--festival-blue);margin:0 0 8px}
-.power-source{display:block;color:#596872;margin-top:6px;font-size:.8rem}
