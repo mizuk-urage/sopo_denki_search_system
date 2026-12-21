@@ -103,12 +103,7 @@ function formatSettingsVersion(savedAt) {
     }
     if(s.projects!==undefined){
       globalThis.ProjectTools.validate(s.projects);
-      // Discard only the unused placeholder from older published or local settings.
-      const items=s.projects;
-      items.attributes=items.attributes.filter(a=>!(
-        a.id==="outdoorCircuit" && a.name==="屋外使用系統" && !a.options.length &&
-        !Object.values(items.changes).some(row=>row[a.id]!==undefined)
-      ));
+      globalThis.ProjectTools.initializeOutdoor(s.projects);
       for(const item of s.projects.attributes){
         if(item.type==="single")item.type="multi";
         if(item.type==="number")item.type="text";

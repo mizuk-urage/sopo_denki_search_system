@@ -1,8 +1,24 @@
 // Shared by the management table, search results and project pages.
 (() => {
+  function outdoorPreset(){
+    const areas=["2,3エリ","催事","石の広場","1エリ","松美池","会館","体芸"];
+    const options=areas.flatMap((area,i)=>Array.from("ABCDEFGHIJ",letter=>({
+      id:"area_"+i+"_"+letter,name:area+"-"+letter
+    })));
+    return {id:"outdoorCircuit",name:"屋外使用系統",area:"outdoor",type:"multi",filter:true,show:true,options};
+  }
+  function initializeOutdoor(c){
+    if(c.outdoorPresetVersion===1)return;
+    const preset=outdoorPreset();
+    const existing=c.attributes.find(a=>a.id===preset.id||a.name.trim()===preset.name);
+    if(!existing)c.attributes.unshift(preset);
+    else if(existing.area==="outdoor"&&existing.name.trim()===preset.name&&existing.type==="multi"&&!existing.options.length)
+      existing.options=preset.options;
+    c.outdoorPresetVersion=1;
+  }
   const config=s=>s.projects||{
     year:"2026",flags:["フラグ1","フラグ2","フラグ3"],indoor:true,rooms:true,region:true,power:true,room:true,
-    attributes:[],
+    outdoorPresetVersion:1,attributes:[outdoorPreset()],
     changes:{}
   };
   const identity=(p,c)=>JSON.stringify([c.year,p.area,String(p.projectNumber??"").trim()]);
@@ -97,5 +113,5 @@
     }
     return p;
   }
-  globalThis.ProjectTools={config,identity,validate,relevant,standard,hasRoom,circuits,effective};
+  globalThis.ProjectTools={config,initializeOutdoor,identity,validate,relevant,standard,hasRoom,circuits,effective};
 })();

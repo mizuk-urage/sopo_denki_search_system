@@ -307,7 +307,7 @@ export function makeEditor({draft,changed,el,button,sources,showProof,status}){
       if(!a.options.length)el("small","上の「追加項目・選択肢の編集」で選択肢を追加してください。",action);
       select(action,"値",[["","選択してください"],...a.options.map(o=>[o.id,o.name])],value,v=>{value=v;selected.clear();last=null;paint()});
     }else{
-      const val=input(action,"修正値",value,()=>{});
+      const val=input(action,a?.type==="text"?"内容":"修正値",value,()=>{});
       val.oninput=()=>value=val.value.trim();
     }
     const apply=button(action,a?.type==="multi"?"選択行に追加":"選択行に設定",()=>update("set"));
