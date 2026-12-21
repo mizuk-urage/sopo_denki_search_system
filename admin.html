@@ -34,7 +34,6 @@
 <label><input type="checkbox" id="only-missing"> 空欄・未検出のある行だけ表示</label>
 <div id="sheets"></div>
 </dialog>
-<dialog id="original" aria-label="電力シートの原本"><div class="bar"><strong id="original-title"></strong><button id="back-report">一覧に戻る</button></div><div id="proof"></div></dialog>
 <div class="grid">
 <article>
 <div class="bar"><label class="file">テンプレートを選択<input type="file" id="pdf" accept=".pdf,application/pdf"></label><small id="filename">未選択</small>
@@ -68,7 +67,7 @@
 <article><h2>公開用パスワード</h2><p>別のPCでも「アップロード」で共通の公開用パスワードを入力できます。</p></article>
 <article><h2>設定を共有する</h2>
 <p>① 登録済みの電力シートでプレビューし、「この端末に適用」で保存します。検索画面を開き直して確認してください。枠の変更は次回登録から有効です。既存の企画には電力シートの再登録が必要です。</p>
-<p>② 「アップロード」で適用済みの設定を共有します。企画番号・修正値・属性の割り当ては公開されます。PDFと個人のフラグは送信しません。ファイルを書き出して手動で公開することもできます。</p>
+<p>② 「アップロード」で適用済みの設定を共有します。企画番号・修正値・追加項目の内容は公開されます。PDFと個人のフラグは送信しません。ファイルを書き出して手動で公開することもできます。</p>
 <p>③ 配布先でオンラインで開き直すと、新しい公開設定を取得します。別の公開版に切り替わると端末の試用設定より優先します。</p>
 <button id="publish" class="primary">アップロード</button>
 <button id="download">適用済みの settings.json を書き出す</button></article>
@@ -77,6 +76,7 @@
 <button id="revert">端末の試用を解除して公開設定に戻す</button></article>
 </section>
 </div>
+<dialog id="original" aria-label="電力シートの原本"><div class="bar"><strong id="original-title"></strong><button id="back-report">一覧に戻る</button></div><div id="proof"></div></dialog>
 <dialog id="publish-dialog" aria-labelledby="publish-title">
 <h2 id="publish-title">適用済みの設定をアップロード</h2>
 <p>mizuk-urage / sopo_denki_search_system_key の main にある settings.json だけを更新します。公開後は全利用者に反映されます。</p>

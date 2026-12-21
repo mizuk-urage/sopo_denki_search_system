@@ -15,7 +15,7 @@
     check(c&&/^\d{4}$/.test(c.year)&&typeof c.year==="string","年度は4桁で入力してください");
     check(unique(c.flags)&&!c.flags.includes('未設定')&&c.flags.length===3,"フラグ名は重複しない3つの名前を指定してください");
     check(["indoor","rooms","region","power","room"].every(k=>typeof c[k]==="boolean"));
-    check(Array.isArray(c.attributes)&&unique(c.attributes.map(a=>a.name)),"属性名の空欄や重複を確認してください");
+    check(Array.isArray(c.attributes)&&unique(c.attributes.map(a=>a.name)),"項目名の空欄や重複を確認してください");
     const attrs=new Map();
     for(const a of c.attributes){
       check(typeof a.id==="string"&&/^(outdoorCircuit|attr_[a-z0-9_-]+)$/.test(a.id)&&!attrs.has(a.id));
@@ -36,7 +36,7 @@
           if(a.type==="multi"||a.type==="single"){
             check(Array.isArray(v)&&v.every(id=>a.options.some(o=>o.id===id))&&(a.type==="multi"||v.length<=1));continue;
           }
-          if(a.type==="number")check(Number.isFinite(Number(v)),"数値属性の値を確認してください");
+          if(a.type==="number")check(Number.isFinite(Number(v)),"数値項目の値を確認してください");
         }else check(standard.includes(k)||/^extra_[a-z0-9_]+$/.test(k));
         check(typeof v==="string"&&v.length<=10000);
         if(k==="projectName")check(v.trim(),"企画名を入力してください");

@@ -45,15 +45,25 @@ await checkFlags();
 assert.equal(await p.locator(".title-link").count(),1);
 const name=await p.innerText(".title-link");
 await p.fill("#query",name.slice(0,2));
-await p.click(".flag.f0");await p.click(".flag.f1");
+const flagStroke=()=>p.locator(".flag.f0 svg").first().evaluate(svg=>getComputedStyle(svg).stroke);
+const gray="rgb(119, 130, 142)";
+assert.equal(await flagStroke(),gray);
+await p.click(".flag.f0");
+assert.notEqual(await flagStroke(),gray);
+await p.click(".flag.f1");
 await p.click('[data-group=flags][data-val="フラグ1"]');
 assert.equal(await p.locator(".title-link").count(),1);
 assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
 await p.click(".title-link");await p.waitForSelector(".detail-card");
+assert.deepEqual(await p.locator(".info-heading").allTextContents(),["基本情報","補足情報"]);
+assert.deepEqual(await p.locator(".detail-card dt").allTextContents(),["企画番号","団体名","実施場所","控室","使用電力"]);
+assert.equal(await p.locator(".supplementary-card .flag").count(),0);
+assert(await p.locator(".supplementary-card").innerText().then(t=>t.includes("資料エリア")));
 assert.equal(await p.locator(".flag[aria-pressed=true]").count(),2);
 await checkFlags();
 assert.deepEqual(await p.locator('.detail-field:has-text("判定した系統") dd div').allTextContents(),["1E棟5階 緑1","1E棟5階 緑2","1E棟4階 緑1","控室：1E棟5階 緑3"]);
 await p.click(".detail-card .flag.f1");
+assert.equal(await p.locator(".detail-card .flag.f1 svg").evaluate(svg=>getComputedStyle(svg).stroke),gray);
 await p.click(".back-link");
 await p.waitForSelector(".title-link");
 assert.equal(await p.inputValue("#query"),name.slice(0,2));
@@ -68,6 +78,17 @@ await p.fill("#filter-settings input >> nth=0","対応中");
 await p.click('[data-tab=projects]');
 await p.waitForSelector(".assign-grid tbody tr");
 assert.equal(await p.locator(".assign-grid tbody tr").count(),18);
+async function checkOriginal(selector,escape=false){
+  const opener=p.locator(selector).first();
+  await opener.click();
+  await p.waitForSelector("#original[open] #proof canvas",{state:"attached"});
+  assert(await p.isVisible("#back-report"),"原本の戻るボタンが見えない");
+  assert(await p.isVisible("#proof canvas"));
+  if(escape)await p.keyboard.press("Escape");else await p.click("#back-report");
+  assert.equal(await p.locator("dialog[open]").count(),0);
+  assert(await opener.evaluate(b=>document.activeElement===b));
+}
+await checkOriginal(".assign-grid tbody small button");
 for(const label of ["系統A","系統B"]){
   await p.getByLabel("系統名",{exact:true}).fill(label);
   await p.getByRole("button",{name:"＋ 系統を追加",exact:true}).click();
@@ -95,8 +116,17 @@ for(let i=0;i<14;i++){
 assert.equal(await grid.locator("thead th").count(),3);
 for(const loc of [palette,grid])assert(await loc.evaluate(e=>e.scrollWidth<=e.clientWidth));
 await p.getByRole("button",{name:"企画情報の修正・一括編集"}).click();
+await checkOriginal(".sheet-table tbody button",true);
 await p.getByLabel("編集する項目").selectOption("projectName");
 await p.getByLabel("修正値").fill("確認用カフェ");
+await p.locator(".sheet-table tbody input").first().click();
+await p.getByRole("button",{name:"選択行に設定"}).click();
+await p.click(".attribute-editor summary");
+await p.getByLabel("追加する項目名").fill("搬入場所");
+await p.getByLabel("入力形式").selectOption("text");
+assert((await p.innerText(".attribute-editor")).includes("文字や文章"));
+await p.getByRole("button",{name:"＋ 項目を追加",exact:true}).click();
+await p.getByLabel("修正値").fill("東門");
 await p.locator(".sheet-table tbody input").first().click();
 await p.getByRole("button",{name:"選択行に設定"}).click();
 await p.click("#apply");
@@ -113,6 +143,12 @@ for(const label of ["系統A","系統B"]){
   assert.equal(await p.innerText(".title-link"),"確認用カフェ");
   await p.click("#filter-chips button:first-child");
 }
+await p.click('[data-val="東門"]');
+assert.equal(await p.innerText(".title-link"),"確認用カフェ");
+await p.click(".title-link");
+await p.waitForSelector(".supplementary-card");
+assert.equal(await p.innerText('.supplementary-card .detail-field:has-text("搬入場所") dd'),"東門");
+assert.equal(await p.innerText('.supplementary-card .detail-field:has-text("屋外使用系統") dd'),"系統A、系統B");
 assert.equal(errors.length,0);
 console.log("PASS offline flags, combined filters, return, outdoor multiple assignments, edits");
 }catch(e){console.error(e.message.slice(0,480));process.exitCode=1}finally{await browser?.close();server.close()}

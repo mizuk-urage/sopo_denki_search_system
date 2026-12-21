@@ -56,7 +56,7 @@ function createFilters({input,state,results,render,safe,isLargePowerProject,form
     ];
     for(const area of ["indoor","outdoor"]){
       const a=c.attributes.find(x=>x.id==="outdoorCircuit");
-      if(area==="indoor"?!c.indoor:!a.filter)continue;
+      if(area==="indoor"&&!c.indoor)continue;
       const rows=records.filter(p=>p.area===area);
       if(!rows.length)continue;
       const options=unique(rows.flatMap(p=>p.circuits));
@@ -65,7 +65,7 @@ function createFilters({input,state,results,render,safe,isLargePowerProject,form
         p=>(p.circuits.length?p.circuits:["未設定"]).map(x=>(p.area==="indoor"?"屋内 ｜ ":"屋外 ｜ ")+x)]);
     }
     for(const a of c.attributes){
-      if(!a.filter||a.id==="outdoorCircuit")continue;
+      if(a.id==="outdoorCircuit")continue;
       const opts=unique(records.flatMap(p=>p.attributes[a.id]||[]));
       groups.push([a.id,a.name,[...opts,"未設定"],p=>!p.attributes[a.id]?[]:p.attributes[a.id].length?p.attributes[a.id]:["未設定"]]);
     }

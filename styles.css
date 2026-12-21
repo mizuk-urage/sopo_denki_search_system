@@ -67,7 +67,7 @@ a,.title-link,.detail-link,.back-link,.open-pdf,.page-links a{color:var(--festiv
 .flag-set{display:flex;flex:none;gap:2px;margin-left:auto}
 #guide-notice{white-space:pre-line;overflow-wrap:anywhere;line-height:1.65;border-left:4px solid #0bd4e5}
 .flag-set .flag{display:inline-flex;align-items:center;justify-content:center;min-width:32px;width:32px;height:32px;background:transparent;border:1px solid transparent;border-radius:8px;padding:0}
-.flag svg{width:17px;height:19px;stroke:var(--flag);stroke-width:1.8;fill:none;stroke-linejoin:round}
+.flag svg{width:17px;height:19px;stroke:#77828e;stroke-width:1.8;fill:none;stroke-linejoin:round}
 .flag[aria-pressed=true]{border:1px solid var(--flag);background:color-mix(in srgb,var(--flag) 12%,white)}
 .flag[aria-pressed=true] svg{fill:var(--flag);stroke:var(--flag)}
 .filters{flex-wrap:wrap}
@@ -77,9 +77,12 @@ a,.title-link,.detail-link,.back-link,.open-pdf,.page-links a{color:var(--festiv
 #more-panel legend{font-size:.84rem;font-weight:700}
 #more-panel button{margin:0 6px 5px 0;font-size:.9rem}
 #more-panel select{width:100%;font-size:16px}
-#more-panel .colored:before{content:"⚑";color:var(--flag);margin-right:6px}
+#more-panel .colored:before{content:"⚑";color:#77828e;margin-right:6px}
+#more-panel .colored[aria-pressed=true]:before{color:var(--flag)}
 #more-filter[aria-expanded=true],#more-panel button[aria-pressed=true]{color:white;background:#123b57;border-color:#123b57}
 #filter-chips{display:flex;flex-wrap:wrap;gap:6px}
 #filter-chips button{margin-top:8px;font-size:.83rem;background:#e4f9fc;border-color:#77cfda}
 #filter-chips button:last-child{background:white}
 @media(max-width:500px){.filters{gap:4px}.filters .filter,#more-filter{padding:8px 6px;flex:auto;font-size:.86rem}}
+.card .info-heading{font-size:1rem;color:var(--festival-blue);margin:0 0 8px}
+.power-source{display:block;color:#596872;margin-top:6px;font-size:.8rem}

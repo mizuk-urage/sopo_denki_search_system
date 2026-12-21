@@ -101,7 +101,11 @@ function formatSettingsVersion(savedAt) {
       }
       check(ids.has("projectName")&&ids.has("projectNumber"),"企画番号と企画名は必須です");
     }
-    if(s.projects!==undefined)globalThis.ProjectTools.validate(s.projects);
+    if(s.projects!==undefined){
+      globalThis.ProjectTools.validate(s.projects);
+      // Keep older clients compatible when sharing settings edited with this version.
+      for(const item of s.projects.attributes){item.filter=true;item.show=true}
+    }
     const g=s.guide;
     check(g.notice===undefined||str(g.notice),"自由記入欄を確認してください");
     check([g.title,g.intro,g.heading,g.about].every(str)&&g.title.trim()&&Array.isArray(g.steps)&&g.steps.length&&Array.isArray(g.tips)&&g.tips.length===3,"使い方の設定を確認してください");

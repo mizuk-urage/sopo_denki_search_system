@@ -39,7 +39,7 @@ export function makeEditor({draft,changed,el,button,sources,showProof,status}){
       x.maxLength=24;x.parentElement.className="flag-name f"+i;
     });
     const year=input(prefs,"年度",cfg.year,v=>{
-      if(!/^\d{4}$/.test(v)||!confirm("年度を変更すると、現在の年度の企画修正・属性の割り当てを新年度に引き継ぎません。必要なら設定を先に書き出してください。")){
+      if(!/^\d{4}$/.test(v)||!confirm("年度を変更すると、現在の年度の企画修正・項目の割り当てを新年度に引き継ぎません。必要なら設定を先に書き出してください。")){
         year.value=cfg.year;return;
       }
       cfg.year=v;cfg.changes={};resetSelection();undo=[];changed();
@@ -49,7 +49,7 @@ export function makeEditor({draft,changed,el,button,sources,showProof,status}){
     const box=bar(prefs);
     for(const [k,label] of Object.entries({indoor:"屋内使用系統を自動判定",rooms:"控室の系統を含める",region:"エリア",power:"通常電力・0W・未検出",room:"控室の有無"}))
       check(box,label,cfg[k],v=>{cfg[k]=v;changed()});
-    el("p","屋外使用系統と追加属性の設定は「企画情報」で編集できます。",prefs);
+    el("p","屋外使用系統と追加項目の設定は「企画情報」で編集できます。",prefs);
   }
   async function open(){
     const id=++epoch;root.textContent="登録済みの資料を確認しています…";
@@ -82,7 +82,7 @@ export function makeEditor({draft,changed,el,button,sources,showProof,status}){
   }
   function attrPanel(parent){
     const panel=el("details","",parent);
-    el("summary","属性名・選択肢を編集 ／ ＋ 属性を追加",panel);
+    el("summary","追加項目・選択肢の編集 ／ ＋ 項目を追加",panel);
     const list=el("div","",panel);
     function removeField(id,option){
       for(const [key,row] of Object.entries(c().changes)){
@@ -101,10 +101,9 @@ export function makeEditor({draft,changed,el,button,sources,showProof,status}){
     }
     for(const a of c().attributes){
       const line=bar(list);
-      input(line,"属性名",a.name,v=>{snapshot();a.name=v;refreshPanel()});
+      input(line,"項目名",a.name,v=>{snapshot();a.name=v;refreshPanel()});
       el("small",({both:"共通",indoor:"屋内",outdoor:"屋外"})[a.area],line);
-      for(const [k,l] of [["filter","絞り込み"],["show","企画ページ"]])check(line,l,a[k],v=>{snapshot();a[k]=v});
-      if(a.id!=="outdoorCircuit")button(line,"属性を削除",()=>remove(a.name,()=>{
+      if(a.id!=="outdoorCircuit")button(line,"項目を削除",()=>remove(a.name,()=>{
         c().attributes=c().attributes.filter(x=>x!==a);removeField(a.id);
       }));
       if(["multi","single"].includes(a.type)){
@@ -126,12 +125,20 @@ export function makeEditor({draft,changed,el,button,sources,showProof,status}){
         button(opts,"＋ 選択肢",submit);add.onkeydown=e=>{if(e.key==="Enter"&&!e.isComposing)submit()};
       }
     }
+    el("p","追加項目はすべて検索の絞り込みと、企画ページの「補足情報」に表示されます。",panel);
     const row=bar(panel);
-    const name=input(row,"追加する属性名","",()=>{});
-    const type=select(row,"形式",[["multi","複数選択"],["single","単一選択"],["text","自由記述"],["number","数値"]],"multi",()=>{});
+    const name=input(row,"追加する項目名","",()=>{});
+    const hints={
+      multi:"複数選択：当てはまるものをいくつでも選べます。例　使用系統 A・B",
+      single:"単一選択：1つだけ選べます。別の選択肢を選ぶと入れ替わります。例　担当班",
+      text:"自由記述：文字や文章を入力します。例　搬入時の注意点、001などの番号",
+      number:"数値：数字で量や個数を入力します。例　机の台数、コードの長さ（m）"
+    };
+    const type=select(row,"入力形式",[["multi","複数選択"],["single","単一選択"],["text","自由記述"],["number","数値"]],"multi",v=>{hint.textContent=hints[v]});
+    const hint=el("p",hints[type.value],panel);
     const scope=select(row,"対象",[[area,area==="indoor"?"屋内":"屋外"],["both","共通"]],area,()=>{});
-    button(row,"＋ 属性を追加",()=>{
-      if(!name.value.trim()||c().attributes.some(a=>a.name===name.value.trim()))return status("属性名を確認してください。",true);
+    button(row,"＋ 項目を追加",()=>{
+      if(!name.value.trim()||c().attributes.some(a=>a.name===name.value.trim()))return status("項目名を確認してください。",true);
       snapshot();matrix=["multi","single"].includes(type.value);column="attr_"+uid();resetSelection();
       c().attributes.push({id:column,name:name.value.trim(),type:type.value,area:scope.value,filter:true,show:true,options:[]});refreshPanel();
     });
@@ -282,7 +289,7 @@ export function makeEditor({draft,changed,el,button,sources,showProof,status}){
     const action=bar(card);
     select(action,"編集する項目",cols,column,v=>{column=v;resetSelection();draw()});
     if(choice){
-      if(!a.options.length)el("small","上の「属性名・選択肢を編集」で選択肢を追加してください。",action);
+      if(!a.options.length)el("small","上の「追加項目・選択肢の編集」で選択肢を追加してください。",action);
       select(action,"値",[["","選択してください"],...a.options.map(o=>[o.id,o.name])],value,v=>{value=v;selected.clear();last=null;paint()});
     }else{
       const val=input(action,"修正値",value,()=>{},a?.type==="number"?"number":"text");
