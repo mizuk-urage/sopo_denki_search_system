@@ -33,6 +33,18 @@ assert.equal(checkBox(90,160,{bottomAnchor:"場所",bottomGap:-10}).values.extra
 assert.equal(checkBox(0,0,{anchor:"なし"}).values.extra_test,"");
 assert.ok(checkBox(0,0,{bottomAnchor:"未検出",bottomGap:0}).offsets.extra_test.error);
 
+for(const id of ["place","controlRoom"]){
+  const box={...field,id,anchor:"企画実施場所",bottomAnchor:"使用許可電力",bottomGap:-15};
+  const items=[item("企画実施場所",100,100),item("1E401",100,130),item("1E402",100,165)];
+  const read=(extra=[],f=box)=>readBoxes(mockPage,{items:items.concat(extra)},{fields:[f]});
+  assert.equal(read().values[id],"1E401 1E402");
+  assert.equal(read().offsets[id].h,105);
+  assert.equal(read([],{...box,bottomAnchor:undefined}).values[id],"1E401 1E402");
+  const bounded=read([item("使用許可電力",100,185),item("300W",100,204)]);
+  assert.equal(bounded.values[id],"1E401 1E402");
+  assert.equal(bounded.offsets[id].h,62);
+  assert.equal(read([],{...box,anchor:"未検出"}).values[id],"");
+}
 const powerHeading = { x: 40, value: "使用許可電力" };
 const split = splitPowerColumns([
   { y: 500, items: [powerHeading, { x: 300, value: "使用系統" }] },

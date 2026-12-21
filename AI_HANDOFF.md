@@ -28,3 +28,5 @@ token/ 内は秘密情報です。内容を表示・配布せず、作業フォ�
 ## 1.6.0 の企画設定
 
 変更時は project-tools.js の設定互換性と企画の識別方法を維持してください。node tests/project-tools.test.cjs と node tests/projects.browser.cjs で系統の個別一致、修正、旗、オフライン検索を確認します。配布前にサービスワーカーのキャッシュ版とアプリ版を更新し、node build-standalone.js を実行してください。
+
+設定変更時は sopo_denki_search_system_key の最新 main とローカルの未反映差分を照合し、管理画面から更新された設定を残して、本体の初期値と key 側の settings.json を一緒に更新する。両方の設定でサンプルを読み比べる。公開は利用者が行う。

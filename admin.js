@@ -344,7 +344,8 @@ function drag(e,f,box,offset){
       const limit=n=>Math.max(-1000,Math.min(1000,n));
       if(resize){
         f.w=Math.min(1000,Math.max(5,initial.w+dx));
-        if(f.bottomAnchor) f.bottomGap=limit(initial.bottomGap+Math.max(5-offset.h,dy));
+        if(offset.expanded) f.h=Math.min(1000,Math.max(5,Math.round(initial.h+dy/3)));
+        else if(f.bottomAnchor) f.bottomGap=limit(initial.bottomGap+Math.max(5-offset.h,dy));
         else f.h=Math.min(1000,Math.max(5,initial.h+dy));
         clamp(f);
       }else{
@@ -352,7 +353,7 @@ function drag(e,f,box,offset){
         if(f.bottomAnchor)f.bottomGap=limit(initial.bottomGap+dy);
       }
       position(box,f,{x:offset.x+f.dx-initial.dx,y:offset.y+f.dy-initial.dy,
-        h:f.bottomAnchor?offset.h+f.bottomGap-initial.bottomGap-f.dy+initial.dy:f.h});
+        h:offset.expanded?Math.min(3*f.h,1000-offset.y-f.dy+initial.dy):f.bottomAnchor?offset.h+f.bottomGap-initial.bottomGap-f.dy+initial.dy:f.h});
       return;
     }
     const a=resize?"w":"x",b=resize?"h":"y";
@@ -390,12 +391,12 @@ function render(){
   $("bottom-row").hidden=!f.anchor;
   for(const k of ["x","y","dx","dy","w","h","bottomGap"]){
     const input=$("coord-"+k);
-    input.parentElement.hidden=!(f.anchor?["dx","dy","w",f.bottomAnchor?"bottomGap":"h"]:["x","y","w","h"]).includes(k);
+    input.parentElement.hidden=!(f.anchor?["dx","dy","w",f.bottomAnchor&&!info?.expanded?"bottomGap":"h"]:["x","y","w","h"]).includes(k);
     input.value=f[k]??"";
   }
   $("hint").classList.toggle("error",!!info?.error);
   $("hint").textContent=!f.anchor?"文字を指定すると、この枠は見出しの自動補正より文字からの距離を優先します。":
-    info?.error||(!page?"テンプレートを選ぶと基準位置を確認できます。":
+    info?.error||(info?.expanded?"下端の見出しが見つからないため、高さの3倍まで読み取ります。":!page?"テンプレートを選ぶと基準位置を確認できます。":
     "青い点が基準です。右・下がプラス、左・上がマイナスです。"+(f.bottomAnchor?"紫の点から下端までの距離も指定できます。":""));
   for(const [point,cls] of [[info?.origin,"origin"],[info?.end,"origin end"]]){
     if(!point)continue;

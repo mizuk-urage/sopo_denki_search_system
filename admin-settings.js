@@ -8,26 +8,24 @@ function formatSettingsVersion(savedAt) {
 (() => {
   const key = "sopo.admin.v1:" + (typeof location === "undefined" ? "" : new URL(".",location.href).pathname);
   function template(outdoor) {
-    const fields = [
-      ["projectNumber","企画番号",130,265,155,56],
-      ["projectName","企画名",285,265,300,56],
-      ["organization","団体名",585,265,300,56],
-      ["place",outdoor?"テント番号":"実施場所",130,360,350,57],
-      ["controlRoom","控室",480,360,405,57],
-      ["approvedPower","許可電力",130,457,165,57],
-      ["powerDetails",outdoor?"電ドラ情報":"使用系統",295,457,590,57]
-    ].map(([id,label,x,y,w,h])=>({id,label,x,y,w,h}));
-    const anchors={
-      projectNumber:["企画番号",143,256], projectName:["企画名",300,256],
-      organization:["団体名",596,256], place:["企画実施場所",143,352],
-      controlRoom:["控室",494,352], approvedPower:["使用許可電力",143,448],
-      powerDetails:[outdoor?"使用電ドラ":"使用系統",306,448]
-    };
-    for(const f of fields){
-      const [anchor,x,y]=anchors[f.id];
-      Object.assign(f,{anchor,dx:f.x-x,dy:f.y-y});
-      if(y===256)Object.assign(f,{bottomAnchor:"企画実施場所",bottomGap:-31});
-    }
+    // Match the shared templates when the settings repository is unavailable.
+    const fields = outdoor ? [
+      {"id":"projectNumber","label":"企画番号","x":130,"y":265,"w":155,"h":56,"anchor":"企画番号","dx":0,"dy":14,"bottomAnchor":"企画実施場所","bottomGap":-26},
+      {"id":"projectName","label":"企画名","x":285,"y":265,"w":301,"h":56,"anchor":"企画名","dx":-3,"dy":17,"bottomAnchor":"企画実施場所","bottomGap":-25},
+      {"id":"organization","label":"団体名","x":585,"y":265,"w":261,"h":56,"anchor":"団体名","dx":2,"dy":15,"bottomAnchor":"企画実施場所","bottomGap":-25},
+      {"id":"place","label":"テント番号","x":130,"y":360,"w":357,"h":53,"anchor":"企画実施場所","dx":0,"dy":16,"bottomAnchor":"使用許可電力","bottomGap":-23},
+      {"id":"controlRoom","label":"控室","x":480,"y":360,"w":363,"h":56,"anchor":"控室","dx":3,"dy":15,"bottomAnchor":"使用許可電力","bottomGap":-23},
+      {"id":"approvedPower","label":"使用電力","x":130,"y":457,"w":157,"h":56,"anchor":"使用許可電力","dx":0,"dy":15},
+      {"id":"powerDetails","label":"使用電ドラ","x":295,"y":457,"w":590,"h":57,"anchor":"使用電ドラ","dx":-9,"dy":14}
+    ] : [
+      {"id":"projectNumber","label":"企画番号","x":130,"y":265,"w":155,"h":56,"anchor":"企画番号","dx":-1,"dy":17,"bottomAnchor":"企画実施場所","bottomGap":-23},
+      {"id":"projectName","label":"企画名","x":285,"y":265,"w":299,"h":56,"anchor":"企画名","dx":-3,"dy":16,"bottomAnchor":"企画実施場所","bottomGap":-24},
+      {"id":"organization","label":"団体名","x":585,"y":265,"w":266,"h":56,"anchor":"団体名","dx":-3,"dy":17,"bottomAnchor":"企画実施場所","bottomGap":-24},
+      {"id":"place","label":"実施場所","x":130,"y":360,"w":357,"h":57,"anchor":"企画実施場所","dx":1,"dy":15,"bottomAnchor":"使用許可電力","bottomGap":-23},
+      {"id":"controlRoom","label":"控室","x":480,"y":360,"w":362,"h":56,"anchor":"控室","dx":5,"dy":14,"bottomAnchor":"使用許可電力","bottomGap":-23},
+      {"id":"approvedPower","label":"許可電力","x":130,"y":457,"w":189,"h":105,"anchor":"使用許可電力","dx":-1,"dy":17},
+      {"id":"powerDetails","label":"使用系統","x":295,"y":457,"w":531,"h":107,"anchor":"使用系統","dx":23,"dy":15}
+    ];
     return {enabled:true, follow:true, marker:"企画名", fields};
   }
   const defaults = {

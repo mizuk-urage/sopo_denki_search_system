@@ -151,13 +151,16 @@ function readBoxes(page,content,template) {
         const short=items.find(i=>i.str.trim()==="番号");
         if(short)origin={x:Math.round(short.left),y:Math.round(short.baseline)};
       }
-      if(f.bottomAnchor)end=locate(f.bottomAnchor);
+      const locationRow=f.id==="place"||f.id==="controlRoom";
+      const lower=f.bottomAnchor||(locationRow?"使用許可電力":null);
+      if(lower)end=locate(lower);
       if(origin){
         x=origin.x+f.dx;
         dy=origin.y+f.dy-f.y;
-        if(end)bottom=end.y+f.bottomGap-dy;
+        if(end)bottom=end.y+(f.bottomGap??-23)-dy;
+        else if(locationRow)bottom=Math.min(f.y+3*f.h,1000-dy);
       }
-      const missing=!origin?f.anchor:f.bottomAnchor&&!end?f.bottomAnchor:null;
+      const missing=!origin?f.anchor:f.bottomAnchor&&!end&&!locationRow?f.bottomAnchor:null;
       if(missing||bottom<=f.y||x+f.w<=0||x>=1000||f.y+dy>=1000||bottom+dy<=0){
         offsets[f.id]={origin,end,error:missing?"基準未検出「"+missing+"」":"枠の位置・高さを確認してください"};
         values[f.id]="";
@@ -170,7 +173,7 @@ function readBoxes(page,content,template) {
     }
     bottom=f.anchor?bottom+dy:Math.max(f.y+dy+5,Math.min(1000,bottom+dy));
     const y=f.y+dy;
-    offsets[f.id]={x,y,h:bottom-y,origin,end};
+    offsets[f.id]={x,y,h:bottom-y,origin,end,expanded:!!origin&&!end&&["place","controlRoom"].includes(f.id)};
     const selected=items.filter(i=>i.x>=x&&i.x<x+f.w&&i.y>=y&&i.y<bottom);
     values[f.id]=linesOf(selected).map(row=>row.text).join(" ").trim();
   }
