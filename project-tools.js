@@ -1,24 +1,30 @@
 // Shared by the management table, search results and project pages.
 (() => {
+  const areas=["2,3エリ","催事","石の広場","1エリ","松美池","会館","体芸"];
   function outdoorPreset(){
-    const areas=["2,3エリ","催事","石の広場","1エリ","松美池","会館","体芸"];
-    const options=areas.flatMap((area,i)=>Array.from("ABCDEFGHIJ",letter=>({
+    const options=areas.flatMap((area,i)=>Array.from(area==="催事"?"ABCDEF":"ABCDEFGHIJ",letter=>({
       id:"area_"+i+"_"+letter,name:area+"-"+letter
     })));
     return {id:"outdoorCircuit",name:"屋外使用系統",area:"outdoor",type:"multi",filter:true,show:true,options};
   }
   function initializeOutdoor(c){
-    if(c.outdoorPresetVersion===1)return;
+    if(c.outdoorPresetVersion>=2)return;
     const preset=outdoorPreset();
     const existing=c.attributes.find(a=>a.id===preset.id||a.name.trim()===preset.name);
-    if(!existing)c.attributes.unshift(preset);
+    if(c.outdoorPresetVersion===1){
+      if(existing){
+        const used=new Set(Object.values(c.changes).flatMap(row=>row[existing.id]||[]));
+        existing.options=existing.options.filter(o=>!/^area_1_[G-J]$/.test(o.id)||
+          o.name!=="催事-"+o.id.slice(-1)||used.has(o.id));
+      }
+    }else if(!existing)c.attributes.unshift(preset);
     else if(existing.area==="outdoor"&&existing.name.trim()===preset.name&&existing.type==="multi"&&!existing.options.length)
       existing.options=preset.options;
-    c.outdoorPresetVersion=1;
+    c.outdoorPresetVersion=2;
   }
   const config=s=>s.projects||{
     year:"2026",flags:["フラグ1","フラグ2","フラグ3"],indoor:true,rooms:true,region:true,power:true,room:true,
-    outdoorPresetVersion:1,attributes:[outdoorPreset()],
+    outdoorPresetVersion:2,attributes:[outdoorPreset()],
     changes:{}
   };
   const identity=(p,c)=>JSON.stringify([c.year,p.area,String(p.projectNumber??"").trim()]);
@@ -113,5 +119,5 @@
     }
     return p;
   }
-  globalThis.ProjectTools={config,initializeOutdoor,identity,validate,relevant,standard,hasRoom,circuits,effective};
+  globalThis.ProjectTools={areas,config,initializeOutdoor,identity,validate,relevant,standard,hasRoom,circuits,effective};
 })();

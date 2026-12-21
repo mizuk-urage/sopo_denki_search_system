@@ -35,7 +35,7 @@ old.projects=ProjectTools.config({});
 const legacy={id:"outdoorCircuit",name:"屋外使用系統",area:"outdoor",type:"multi",filter:false,show:false,options:[]};
 delete old.projects.outdoorPresetVersion;
 old.projects.attributes=[];
-assert.equal(Sopo.validate(old).projects.attributes[0].options.length,70);
+assert.equal(Sopo.validate(old).projects.attributes[0].options.length,66);
 old.projects.attributes=[];
 assert.deepEqual(Sopo.validate(old).projects.attributes,[]);
 delete old.projects.outdoorPresetVersion;

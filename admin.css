@@ -119,3 +119,10 @@ details summary{cursor:pointer;color:#075477;font-weight:650}
 .assign-grid td button[aria-pressed=true]{background:#ccf6fa;color:#006475;font-size:26px}
 .assign-grid tbody tr:hover th,.assign-grid td button:hover{background:#fff0dc}
 .assign-grid td button:is(:hover,:focus-visible){outline:2px solid #ff922b;outline-offset:-2px}
+.item-group>summary{padding:10px 0;overflow-wrap:anywhere}
+.option-area{flex:0 0 100%;min-width:0;border-bottom:1px solid #d3e4ea}
+.option-area summary{padding:5px 0;font-size:14px}
+.area-options{display:flex;gap:6px;flex-wrap:wrap;padding:2px 0 10px}
+.choice-palette:has(.option-area){max-height:none;overflow:visible}
+.choice-palette .option-area summary{background:#f2f8fa;padding:4px 8px}
+.choice-palette .area-options button{padding:4px 8px}

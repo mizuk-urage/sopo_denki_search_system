@@ -78,7 +78,23 @@ await p.getByLabel("自由記入欄").fill("連絡事項\n確認用");await p.cl
 await p.fill("#filter-settings input >> nth=0","対応中");
 await p.click('[data-tab=projects]');
 await p.waitForSelector(".assign-grid tbody tr");
-assert.equal(await p.locator(".choice-palette button").count(),70);
+assert.equal(await p.locator(".choice-palette button").count(),66);
+assert.equal(await p.locator(".item-group[open]").count(),1);
+for(const selector of [".item-group",".choice-palette"]){
+  const groups=p.locator(selector+" .option-area");
+  assert.equal(await groups.count(),7);
+  assert(await groups.evaluateAll(gs=>gs.every(g=>g.open)));
+  const event=groups.nth(1);
+  const toggle=event.locator("summary");
+  assert.equal(await toggle.innerText(),"催事");
+  await toggle.click();
+  assert(await event.locator(".area-options").isHidden());
+  assert(await groups.first().locator(".area-options").isVisible());
+  await toggle.click();
+}
+await p.click(".item-group > summary");
+assert(await p.locator(".new-option").isHidden());
+await p.click(".item-group > summary");
 assert.equal(await p.locator(".item-group").getByLabel("項目名",{exact:true}).inputValue(),"屋外使用系統");
 const firstOption=p.getByLabel("選択肢 1",{exact:true});
 await firstOption.fill("変更後");

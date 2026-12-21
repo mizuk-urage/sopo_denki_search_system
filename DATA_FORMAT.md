@@ -32,4 +32,4 @@ Service Workerは `references` に登録されたPDFを自動でキャッシュ�
 
 ## 1.6.0 の企画設定
 
-設定JSONの省略可能な `projects` に年度 year、旗名 flags、属性 attributes、修正 changes と絞り込みの表示設定を保存します。changes のキーは [年度文字列, indoor または outdoor, 企画番号文字列] の JSON.stringify 結果です。選択値は選択肢IDの配列、文字と数値は文字列です。屋外の複数選択項目 `outdoorCircuit` は初期値として70個の選択肢を持ちます。`projects.outdoorPresetVersion` が未設定の旧設定では初回のみ項目を追加し、既存の同名の屋外複数選択項目は空の場合だけ補完します。値が1の設定では削除・変更を保持します。個人の旗は localStorage に3ビットで保存します。
+設定JSONの省略可能な `projects` に年度 year、旗名 flags、属性 attributes、修正 changes と絞り込みの表示設定を保存します。changes のキーは [年度文字列, indoor または outdoor, 企画番号文字列] の JSON.stringify 結果です。選択値は選択肢IDの配列、文字と数値は文字列です。屋外の複数選択項目 `outdoorCircuit` は初期値として66個の選択肢を持ちます。`projects.outdoorPresetVersion` が未設定の旧設定では初回のみ項目を追加し、既存の同名の屋外複数選択項目は空の場合だけ補完します。値が1の設定では未使用かつ未変更の催事-G〜Jのみを取り除き、2に更新します。個人の旗は localStorage に3ビットで保存します。

@@ -81,6 +81,32 @@ export function makeEditor({draft,changed,el,button,sources,showProof,status}){
     if(t.enabled)for(const f of t.fields)if(f.id!=="projectNumber")fields.set(f.id==="place"?(area==="indoor"?"location":"tentNumber"):f.id,f.label);
     return [...fields,...c().attributes.filter(a=>relevant(a,area)).map(a=>[a.id,a.name])];
   }
+  const folded=new Set();
+  function fold(parent,key,label){
+    const section=el("details","",parent);
+    section.open=!folded.has(key);
+    el("summary",label,section);
+    section.ontoggle=()=>{
+      if(!section.isConnected)return;
+      if(section.open)folded.delete(key);else folded.add(key);
+    };
+    return section;
+  }
+  function optionContainers(parent,a,mode){
+    const groups=new Map();
+    if(a.id!=="outdoorCircuit"&&a.name!=="屋外使用系統")return ()=>parent;
+    return o=>{
+      const idx=/^area_(\d+)_/.exec(o.id)?.[1];
+      const area=ProjectTools.areas.find(x=>o.name.startsWith(x+"-"))||ProjectTools.areas[idx]||"その他";
+      if(!groups.has(area)){
+        const section=fold(parent,JSON.stringify([mode,a.id,area]),area);
+        section.className="option-area";
+        const content=el("div","",section);content.className="area-options";
+        groups.set(area,content);
+      }
+      return groups.get(area);
+    };
+  }
   function attrPanel(parent){
     const panel=el("div","",parent);
     el("h3","追加項目・選択肢の編集 ／ ＋ 項目を追加",panel);
@@ -103,12 +129,12 @@ export function makeEditor({draft,changed,el,button,sources,showProof,status}){
     }
     for(const a of c().attributes){
       if(!relevant(a,area))continue;
-      const group=el("div","",list);group.className="item-group";
+      const group=fold(list,a.id,a.name);group.className="item-group";
       group.dataset.item=a.id;
       const line=bar(group);
       const title=input(line,"項目名",a.name,v=>{
         if(!v||c().attributes.some(x=>x!==a&&x.name===v)){title.value=a.name;return status("項目名を確認してください。",true)}
-        snapshot();a.name=v;
+        snapshot();a.name=v;group.querySelector("summary").textContent=v;
         for(const t of root.querySelectorAll("[data-tab-item]"))if(t.dataset.tabItem===a.id)t.textContent=v;
         for(const opt of root.querySelectorAll("option"))if(opt.value===a.id)opt.textContent=v;
       });
@@ -120,8 +146,9 @@ export function makeEditor({draft,changed,el,button,sources,showProof,status}){
       }));
       if(a.type==="multi"){
         const opts=bar(group);
+        const container=optionContainers(opts,a,"edit");
         a.options.forEach((o,i)=>{
-          const unit=el("span","",opts);
+          const unit=el("span","",container(o));
           const edit=input(unit,"",o.name,v=>{
             if(!v||v==="未設定"||a.options.some(x=>x!==o&&x.name===v)){edit.value=o.name;return status("選択肢名を確認してください。",true)}
             snapshot();o.name=v;
@@ -169,8 +196,9 @@ export function makeEditor({draft,changed,el,button,sources,showProof,status}){
     const palette=bar(dock);palette.classList.add("choice-palette");
     palette.setAttribute("role","group");palette.setAttribute("aria-label",kind+"を選ぶ");
     let active=a.options.find(o=>o.id===picked.get(a.id));
+    const container=optionContainers(palette,a,"assign");
     const choices=a.options.map(o=>{
-      const b=button(palette,o.name,()=>{
+      const b=button(container(o),o.name,()=>{
         active=o;picked.set(a.id,o.id);syncPalette();syncRows();
       });
       b.setAttribute("aria-label",o.name);
