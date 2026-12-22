@@ -1,6 +1,7 @@
 /* App logic is intentionally independent of replaceable data.json. */
+if(typeof module!=="undefined"&&!globalThis.ProjectTools)require("./project-tools.js");
 function normalize(value) {
-  return String(value ?? "").normalize("NFKC").toLocaleLowerCase("ja").replace(/[\s　‐‑‒–—-]/g, "");
+  return ProjectTools.numberKey(value);
 }
 
 function formatApprovedPower(value) {
@@ -74,9 +75,9 @@ function searchable(record) {
 }
 
 function matchPdfPages(projectName, pageTexts) {
-  const term = normalize(projectName);
+  const term = ProjectTools.nameKey(projectName);
   if (term.length < 2 || !Array.isArray(pageTexts)) return [];
-  return pageTexts.flatMap((text, index) => normalize(text).includes(term) ? [index + 1] : []);
+  return pageTexts.flatMap((text, index) => ProjectTools.nameKey(text).includes(term) ? [index + 1] : []);
 }
 
 function wiringPageSelection(projectName, pageTexts, pageCount) {
@@ -91,12 +92,12 @@ function uniqueProjects(records) {
   const ordered=[...records].sort((a,b)=>Number(isAreaSpecific(b))-Number(isAreaSpecific(a)));
   for (const record of ordered) {
     const number=String(record.projectNumber??"").trim();
-    const name=normalize(record.projectName||"");
-    const key=`${record.area}|${number||`name:${name||record.id}`}`;
+    const name=ProjectTools.nameKey(record.projectName);
+    const key=JSON.stringify([record.area,ProjectTools.numberKey(number),name||record.id]);
     const previous=unique.get(key);
     if(!previous){unique.set(key,record);continue;}
     const richness=value=>["projectName","organization","tentNumber","location","approvedPower","powerDetails","searchText"].filter(field=>value[field]).length;
-    const preferred=richness(record)>richness(previous)?record:previous;
+    const preferred=isAreaSpecific(previous)&&!isAreaSpecific(record)?previous:richness(record)>richness(previous)?record:previous;
     const other=preferred===record?previous:record;
     const refsByKey=new Map();
     for(const ref of [...(previous.localReferences||[]),...(record.localReferences||[])]){
@@ -278,7 +279,7 @@ function mergeGeneratedRecords(baseRecords) {
   try {
     const original=JSON.parse(localStorage.getItem(generatedStorageKey)||"[]");
     const saved=uniqueProjects(original);
-    if(saved.length!==original.length)localStorage.setItem(generatedStorageKey,JSON.stringify(saved));
+
     const replaced=new Set(saved.map(record=>`${record.area}|${record.projectNumber}`));
     const byId=new Map(saved.map(record=>[record.id,record]));
     state.records=uniqueProjects([...baseRecords.filter(record=>!replaced.has(`${record.area}|${record.projectNumber}`)),...byId.values()]);
@@ -347,16 +348,18 @@ document.querySelectorAll(".slot-file-input").forEach(input=>input.addEventListe
     const docId=pendingDocument.item.id,obsoleteIds=new Set([docId,...pendingDocument.removeIds]);
     const retained=existing.map(record=>withoutDocumentReferences(record,[...obsoleteIds])).filter(item=>item.keep).map(item=>item.record);
     const byId=new Map([...retained,...records].map(record=>[record.id,record]));
-    const saved=uniqueProjects([...byId.values()]);
+    const saved=[...byId.values()];
     await dbAction("readwrite","put",pendingDocument.item);
     await removeObsoleteSlotDocuments(pendingDocument.removeIds);
     localStorage.setItem(generatedStorageKey,JSON.stringify(saved));
-    state.records=uniqueProjects([...state.records.map(record=>withoutDocumentReferences(record,[...obsoleteIds])).filter(item=>item.keep).map(item=>item.record),...records]);
+    mergeGeneratedRecords(baseData);
+    if(!localStorage.getItem(versionKey))localStorage.setItem(versionKey,layoutKey());
     pendingDocument=null; pendingProjectImport=[];
     document.querySelector("#import-review").hidden=true;
     renderImportReview([]);
     uploadStatus.textContent=`${records.length}件の企画ページを作成しました。引き続き資料の登録状況を確認できます。`;
     await loadLocalDocuments();
+    notice(syncLabel()+" ｜ "+state.records.length+"件");
     render();
   } catch(e) { uploadStatus.textContent="企画ページを保存できませんでした。端末の保存領域を確認してください。"; }
 }
@@ -411,9 +414,21 @@ async function renderPdfViews() {
 }
 
 const filters=createFilters({input,state,results,render,safe,isLargePowerProject,formatApprovedPower});
-const current=p=>ProjectTools.effective(p,ProjectTools.config(Sopo.active));
+let resolved=[];
+function warning(record){
+  if(record.matchWarning)return '<p class="conflict">照合を保留しています。'+safe(record.matchWarning)+'</p>';
+  const labels={projectName:"企画名",organization:"団体名",location:"実施場所",tentNumber:"テント番号",controlRoom:"控室",approvedPower:"使用電力",powerDetails:record.area==="indoor"?"使用系統":"使用電ドラ",region:"資料エリア",otherText:"補足",...record.fieldLabels};
+  return record.conflicts.map(({key,local,shared})=>{
+    const display=v=>safe((key==="approvedPower"?formatApprovedPower(v):v)||"なし");
+    return '<p class="conflict"><strong>'+safe(labels[key]||key)+'が競合しています</strong><br>設定：'+display(shared)+' ／ 電力シート：'+display(local)+'</p>';
+  }).join("");
+}
 function render() {
   filters.reset();
+  const cfg=ProjectTools.config(Sopo.active);
+  const {matches}=ProjectTools.reconcile(state.records,cfg);
+  resolved=state.records.map(p=>ProjectTools.effective(p,cfg,matches.get(p)));
+  filters.migrate(resolved);
   const detailId = new URLSearchParams(location.search).get("project") || location.hash.match(/^#project=(.*)$/)?.[1] || location.hash.match(/^#\/project\/([^/?#]+)$/)?.[1];
   if (detailId) { renderDetail(decodeURIComponent(detailId)); return; }
   renderList();
@@ -422,7 +437,7 @@ function render() {
 function renderList() {
   if (!input) return;
   const q = normalize(input.value);
-  const allRecords=uniqueProjects(state.records).map(current);
+  const allRecords=resolved;
   const found=filters.filter(allRecords).filter(record=>!q||searchable(record).includes(q));
   if (status) status.textContent = q ? `${found.length}件見つかりました` : `${found.length}件を表示しています。語句を入力して検索してください。`;
   if (!results) return;
@@ -437,13 +452,12 @@ function renderList() {
       const power=id==="approvedPower";
       return `<span${power?' class="power-reading"':""}>${label}：${safe(power?formatApprovedPower(value):value)}</span>`;
     }).join("　 ·  ");
-    return `<article class="card${isLargePowerProject(record)?" power-card-high":""}"><div class="project-heading"><h2><span class="badge ${record.area === "outdoor" ? "outdoor" : ""}">${areaLabel}</span> <a class="title-link" href="project.html#project=${encodeURIComponent(record.id)}">${safe(heading)}</a></h2>${filters.flagsHtml(record)}</div><p class="meta">${meta}</p><a class="detail-link" href="project.html#project=${encodeURIComponent(record.id)}">企画ページを開く →</a></article>`;
+    return `<article class="card${isLargePowerProject(record)?" power-card-high":""}"><div class="project-heading"><h2><span class="badge ${record.area === "outdoor" ? "outdoor" : ""}">${areaLabel}</span> <a class="title-link" href="project.html#project=${encodeURIComponent(record.id)}">${safe(heading)}</a></h2>${filters.flagsHtml(record)}</div>${warning(record)}<p class="meta">${meta}</p><a class="detail-link" href="project.html#project=${encodeURIComponent(record.id)}">企画ページを開く →</a></article>`;
   }).join("");
 }
 
 function renderDetail(id) {
-  const raw = state.records.find(item => item.id === id);
-  const record=raw&&current(raw);
+  const record=resolved.find(item=>item.id===id);
   if (!record) { if (results) results.innerHTML = '<div class="empty">企画が見つかりませんでした。</div><a class="back-link" href="search.html">← 一覧に戻る</a>'; if (status) status.textContent = ""; return; }
   if (status) status.textContent = "企画ページ";
   const areaLabel = record.area === "indoor" ? "屋内" : "屋外";
@@ -473,7 +487,8 @@ function renderDetail(id) {
   const missingWiringAreas=expectedWiringAreas.filter(area=>!localWires.some(doc=>doc.area===area||doc.area==="全エリア")&&!staticWiring.some(ref=>String(ref.label||"").includes(area)||!String(ref.label||"").match(/屋内|屋外/)));
   const wireNotice=missingWiringAreas.length?`<p class="empty">${safe(missingWiringAreas.join("・"))}の配線図PDFが登録されていません。</p>`:"";
   for(const wire of localWires){
-    const selection=wiringPageSelection(record.projectName,wire.pageTexts||[],wire.pageCount);
+    let selection=wiringPageSelection(record.projectName,wire.pageTexts||[],wire.pageCount);
+    if(!selection.matchedPages.length&&record.sourceName!==record.projectName)selection=wiringPageSelection(record.sourceName,wire.pageTexts||[],wire.pageCount);
     const key=`配線図|local:${wire.id}`;
     if(!docs.has(key))docs.set(key,{label:`配線図 · ${wire.area}`,local:true,url:wire.url,pages:selection.displayPages,matchedPages:selection.matchedPages,pageCount:wire.pageCount||1,allPages:true,isWiring:true,searchFailed:!(wire.pageTexts||[]).length,unmatched:selection.fallback});
   }
@@ -491,7 +506,7 @@ function renderDetail(id) {
     const jumpPages=doc.isWiring?matchedPages:doc.pages;
     return `<section class="document-panel"><h3>${safe(doc.label)}</h3><p class="page-links">${pages}</p>${nativePdfLink}<div class="pdf-page-list" data-pdf-src="${safe(href)}" data-pages="${doc.allPages?"":doc.pages.join(",")}" data-all-pages="${doc.allPages?"true":"false"}" data-hit-pages="${matchedPages.join(",")}" data-viewer-id="${viewerId}"></div></section>`;
   }).join("") || '<p class="empty">この企画の関連PDFはまだ登録されていません。</p>';
-  if (results) results.innerHTML = `<a class="back-link" href="search.html">← 検索一覧に戻る</a><article class="card detail-card"><div class="project-heading"><h2><span class="badge ${record.area === "outdoor" ? "outdoor" : ""}">${areaLabel}</span> ${safe(record.projectName || "名称未確認の企画")}</h2>${filters.flagsHtml(record)}</div><h3 class="info-heading">基本情報</h3><dl class="detail-fields">${fieldHtml(fields.slice(0,basicFields.length))}</dl></article><article class="card supplementary-card"><h3 class="info-heading">補足情報</h3><dl class="detail-fields">${fieldHtml(fields.slice(basicFields.length))}</dl>${record.otherText ? `<p class="detail-note">${safe(record.otherText)}</p>` : ""}</article><h2 class="section-heading">関連資料</h2>${wireNotice}${docHtml}`;
+  if (results) results.innerHTML = `<a class="back-link" href="search.html">← 検索一覧に戻る</a><article class="card detail-card"><div class="project-heading"><h2><span class="badge ${record.area === "outdoor" ? "outdoor" : ""}">${areaLabel}</span> ${safe(record.projectName || "名称未確認の企画")}</h2>${filters.flagsHtml(record)}</div>${warning(record)}<h3 class="info-heading">基本情報</h3><dl class="detail-fields">${fieldHtml(fields.slice(0,basicFields.length))}</dl></article><article class="card supplementary-card"><h3 class="info-heading">補足情報</h3><dl class="detail-fields">${fieldHtml(fields.slice(basicFields.length))}</dl>${record.otherText ? `<p class="detail-note">${safe(record.otherText)}</p>` : ""}</article><h2 class="section-heading">関連資料</h2>${wireNotice}${docHtml}`;
   renderPdfViews();
 }
 
@@ -503,17 +518,104 @@ document.querySelectorAll(".filter").forEach(button => button.addEventListener("
   render();
 }));
 window.addEventListener("hashchange", render);
-Sopo.ready.then(()=>{if(state.records.length)render()});
-
-if (window.FESTIVAL_DATA) {
-  mergeGeneratedRecords(window.FESTIVAL_DATA.records);
-  loadLocalDocuments().then(render);
-} else {
-  fetch("data/data.json").then(response => { if (!response.ok) throw new Error("data.json を読めません"); return response.json(); })
-    .then(data => { mergeGeneratedRecords(data.records); return loadLocalDocuments(); })
-    .then(render)
-    .catch(error => { if (status) status.textContent = "検索データを読み込めません。READMEの起動方法を確認してください。"; console.error(error); });
+const syncNotice=document.getElementById("sync-notice");
+const manual=document.getElementById("refresh-data");
+const versionKey=Sopo.key+":read-layout-v2";
+const layoutKey=()=>JSON.stringify([Sopo.active.indoor,Sopo.active.outdoor]);
+let refreshing=false,baseData=[];
+function notice(text,error=false){
+  if(syncNotice){syncNotice.textContent=text;syncNotice.classList.toggle("sync-problem",error)}
+  if(manual)manual.disabled=refreshing;
 }
+function syncLabel(){
+  const version=Sopo.active===Sopo.published?(Sopo.published.savedAt?formatSettingsVersion(Sopo.published.savedAt):"初期設定"):"この端末で試用中";
+  return [navigator.onLine?"":"オフライン",version,Sopo.warning].filter(Boolean).join(" ｜ ");
+}
+async function refreshData(force=false){
+  if(refreshing)return;
+  if(pendingDocument||pendingPowerReading){notice("資料の登録またはキャンセル後に更新してください。",true);return}
+  refreshing=true;
+  const controls=[...document.querySelectorAll(".slot-file-input")].filter(x=>!x.disabled);
+  controls.forEach(x=>x.disabled=true);
+  let final="";
+  try{
+    notice("設定を確認しています…");
+    await Sopo.ready;
+    if(force){
+      await Sopo.sync();
+      if(navigator.onLine&&navigator.serviceWorker)navigator.serviceWorker.getRegistration().then(r=>r?.update()).catch(()=>{});
+    }
+    const signature=layoutKey();
+    const docs=localDocuments.filter(d=>d.type==="電力シート"||force&&d.type==="配線図");
+    if(!docs.length||(!force&&localStorage.getItem(versionKey)===signature)){
+      final=syncLabel()+" ｜ "+state.records.length+"件";return;
+    }
+    const previous=localStorage.getItem(generatedStorageKey);
+    const saved=JSON.parse(previous||"[]");
+    const parser=await window.FestivalPdfImportReady;
+    const records=[],wires=[];
+    for(const [i,d] of docs.entries()){
+      notice("資料を再読み取り中 "+(i+1)+" / "+docs.length+"　"+d.name);
+      if(d.type==="配線図"){
+        const info=await parser.inspectPdf(d.blob);
+        wires.push([d,{pageCount:info.pageCount,pageTexts:info.pages,terms:info.text}]);continue;
+      }
+      const area=d.area==="屋内"?"indoor":"outdoor";
+      const out=await parser.extractPowerSheet(d.blob,area,Sopo.active[area]);
+      const expected=saved.filter(r=>r.localReferences?.some(ref=>ref.docId===d.id));
+      if(!out.projects.length||out.projects.some(p=>p.area!==area)||
+         expected.some(r=>!out.projects.some(p=>p.sourcePage===r.localReferences.find(ref=>ref.docId===d.id).pageStart))){
+        throw Error(d.name+" の登録済みページを読み取れません。読み取り範囲を確認してください。");
+      }
+      for(const p of out.projects){
+        p.localReferences[0].docId=d.id;p.region=d.region||"";
+        p.id=d.id+"-page-"+p.sourcePage;
+        records.push(p);
+      }
+    }
+    const stillCurrent=await dbAction("readonly","getAll");
+    if(previous!==localStorage.getItem(generatedStorageKey)||stillCurrent.length!==localDocuments.length||
+      localDocuments.some(d=>!stillCurrent.some(x=>x.id===d.id&&x.updatedAt===d.updatedAt)))throw Error("別の画面で資料が変更されました。再度開いてください。");
+    if(wires.length){
+      const db=await dbReady;
+      await new Promise((resolve,reject)=>{
+        const tx=db.transaction("documents","readwrite");
+        tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);
+        for(const [doc,info] of wires){
+          const {url,local,...data}=doc;tx.objectStore("documents").put({...data,...info});
+        }
+      });
+      for(const [doc,info] of wires)Object.assign(doc,info);
+    }
+    if(docs.some(d=>d.type==="電力シート")){
+      localStorage.setItem(generatedStorageKey,JSON.stringify(records));
+      mergeGeneratedRecords(baseData);
+    }
+    localStorage.setItem(versionKey,signature);
+    final=syncLabel()+" ｜ "+state.records.length+"件を再読み取りしました。";
+  }catch(e){
+    notice("更新できませんでした。前の企画情報を表示します。"+e.message,true);
+  }finally{
+    refreshing=false;
+    controls.forEach(x=>x.disabled=false);
+    if(manual)manual.disabled=false;
+    if(final)notice(final);
+    render();
+  }
+}
+manual?.addEventListener("click",()=>refreshData(true));
+
+async function startup(){
+  try{
+    const data=window.FESTIVAL_DATA||await (await fetch("data/data.json")).json();
+    baseData=data.records;
+    mergeGeneratedRecords(baseData);
+    await loadLocalDocuments();
+    if(location.protocol!=="file:")await refreshData();
+    else render();
+  }catch(e){if(status)status.textContent="検索データを読み込めません。";console.error(e)}
+}
+startup();
 
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
   window.addEventListener("load", () => navigator.serviceWorker.register("service-worker.js", { updateViaCache: "none" }).then(() => {

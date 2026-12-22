@@ -33,19 +33,12 @@ export function makeEditor({draft,changed,el,button,sources,showProof,status}){
     prefs.replaceChildren();
     const cfg=c();
     el("h2","個人フラグ",prefs);
-    el("p","名称は全員共通です。旗のオン・オフは年度ごとにこの端末だけに保存します。",prefs);
+    el("p","名称は全員共通です。旗のオン・オフはこの端末だけに保存します。",prefs);
     const names=bar(prefs);
     cfg.flags.forEach((name,i)=>{
       const x=input(names,"⚑ "+(i+1),name,v=>{cfg.flags[i]=v;changed()});
       x.maxLength=24;x.parentElement.className="flag-name f"+i;
     });
-    const year=input(prefs,"年度",cfg.year,v=>{
-      if(!/^\d{4}$/.test(v)||!confirm("年度を変更すると、現在の年度の企画修正・項目の割り当てを新年度に引き継ぎません。必要なら設定を先に書き出してください。")){
-        year.value=cfg.year;return;
-      }
-      cfg.year=v;cfg.changes={};resetSelection();undo=[];changed();
-    });
-    year.size=6;
     el("h3","絞り込みに使う項目",prefs);
     const box=bar(prefs);
     for(const [k,label] of Object.entries({indoor:"屋内使用系統を自動判定",rooms:"控室の系統を含める",region:"エリア",power:"通常電力・0W・未検出",room:"控室の有無"}))
@@ -63,7 +56,7 @@ export function makeEditor({draft,changed,el,button,sources,showProof,status}){
       for(const {doc,expected} of docs){
         if(!doc)continue;
         for(const [page,p] of [...expected].sort(([a],[b])=>a-b)){
-          const key=identity(p,c());
+          const key=JSON.stringify([ProjectTools.matchKey(p),ProjectTools.nameKey(p.projectName)]);
           if(seen.has(key))continue;
           seen.add(key);rows.push({doc,page,p,key});
         }
@@ -116,7 +109,7 @@ export function makeEditor({draft,changed,el,button,sources,showProof,status}){
       for(const [key,row] of Object.entries(c().changes)){
         if(option&&row[id])row[id]=row[id].filter(x=>x!==option);
         if(!option||!row[id]?.length)delete row[id];
-        if(!Object.keys(row).length)delete c().changes[key];
+        ProjectTools.cleanup(c(),key);
       }
     }
     function refreshPanel(){
@@ -223,7 +216,7 @@ export function makeEditor({draft,changed,el,button,sources,showProof,status}){
     check(tools,"未設定のみ",missing,v=>{missing=v;paint()});
     const total=el("strong","",tools);
     const wrap=el("div","",card);wrap.className="assign-grid";
-    const ids=r=>c().changes[r.key]?.[a.id]||[];
+    const ids=r=>r.blocked?[]:c().changes[r.key]?.[a.id]||[];
     const norm=s=>s.normalize("NFKC").toLowerCase().replace(/\s/g,"");
     function recount(visible){
       total.textContent=visible.length+"件表示 ／ 未設定 "+visible.filter(r=>!ids(r).length).length+"件";
@@ -234,7 +227,7 @@ export function makeEditor({draft,changed,el,button,sources,showProof,status}){
     function paint(){
       const visible=rows.filter(r=>{
         if(region&&region!==r.doc.region||missing&&ids(r).length)return false;
-        const p=effective(r.p,c());
+        const p=effective(r.p,c(),r.blocked?{change:{},reason:'要確認'}:{change:c().changes[r.key]||{}});
         return norm([p.projectName,p.projectNumber,p.location,p.tentNumber,p.organization].join(" ")).includes(norm(query));
       });
       syncRows=()=>{};
@@ -254,28 +247,29 @@ export function makeEditor({draft,changed,el,button,sources,showProof,status}){
         for(const sync of updates)sync();
       };
       for(const r of visible){
-        const p=effective(r.p,c()),tr=body.insertRow();
+        const p=effective(r.p,c(),r.blocked?{change:{},reason:'要確認'}:{change:c().changes[r.key]||{}}),tr=body.insertRow();
         const title=el("th","",tr);title.scope="row";
         el("strong",p.projectNumber+"　"+p.projectName,title);
         const sub=el("small","",title);
         sub.append([r.doc.region,area==="indoor"?p.location:p.tentNumber?"テント "+p.tentNumber:""].filter(Boolean).join(" · ")+" ");
         button(sub,"原本 p."+r.page,()=>showProof(r.doc,r.page,{enabled:false}));
         const b=button(tr.insertCell(),"",()=>{
-          if(!active)return;
+          if(!active||r.blocked)return;
           snapshot();undoButton.disabled=false;
           const row=c().changes[r.key]??={},old=ids(r),id=active.id;
+          ProjectTools.rememberSource(row,r.p);
           const next=old.includes(id)?old.filter(x=>x!==id):a.type==="multi"?[...old,id]:[id];
           if(next.length)row[a.id]=next;else delete row[a.id];
-          if(!Object.keys(row).length)delete c().changes[r.key];
+          ProjectTools.cleanup(c(),r.key);
           if(missing)paint();else{sync();recount(visible)}
         });
         const assigned=tr.insertCell();
         function sync(){
           const on=!!active&&ids(r).includes(active.id);
-          b.disabled=!active;
+          b.disabled=!active||r.blocked;
           b.setAttribute("aria-label",p.projectNumber+" "+p.projectName+" ／ "+(active?.name||"未選択"));
           b.setAttribute("aria-pressed",String(on));
-          b.textContent=!active?"—":on?"○":"＋";
+          b.textContent=r.blocked?"要確認":!active?"—":on?"○":"＋";
           assigned.textContent=a.options.filter(o=>ids(r).includes(o.id)).map(o=>o.name).join("、")||"未設定";
         }
         updates.push(sync);
@@ -287,6 +281,43 @@ export function makeEditor({draft,changed,el,button,sources,showProof,status}){
   let matrix=true,resize;
   const toolbar=document.querySelector(".toolbar");
   new ResizeObserver(()=>root.style.setProperty("--toolbar-height",toolbar.offsetHeight+"px")).observe(toolbar);
+  function audit(card){
+    const report=ProjectTools.reconcile(rows.map(r=>r.p),c());
+    const warnings=report.issues.filter(i=>i.p.area===area);
+    for(const r of rows){
+      const m=report.matches.get(r.p);
+      r.key=m.key;r.blocked=!!m.reason;
+      const view=effective(r.p,c(),m);
+      for(const conflict of view.conflicts)warnings.push({p:r.p,key:r.key,conflict});
+    }
+    const summary=el("details","",card);
+    summary.className="comparison";
+    el("summary","照合結果　"+rows.length+"企画 ／ 要確認 "+warnings.length+"件",summary);
+    summary.open=!!warnings.length;
+    const labels=new Map(columns());
+    for(const {p,key,reason,conflict,ambiguous} of warnings){
+      const line=bar(summary);
+      const title=p.projectNumber+" "+p.projectName;
+      if(conflict){
+        const {key:id,local,shared}=conflict;
+        el("strong",title+"　"+(labels.get(id)||id)+"が競合しています。設定「"+shared+"」／ 電力シート「"+(local||"なし")+"」",line);
+        button(line,"設定の値を維持",()=>{
+          snapshot();ProjectTools.rememberSource(c().changes[key],p,id);draw();
+        });
+        button(line,"電力シートの値に戻す",()=>{
+          snapshot();delete c().changes[key][id];ProjectTools.cleanup(c(),key);draw();
+        });
+      }else{
+        el("strong",title+"　"+reason+"。自動適用を保留中です。",line);
+        if(!ambiguous&&c().changes[key]?._source&&rows.some(r=>r.p===p)){
+          button(line,"同じ企画として確認",()=>{
+            if(!confirm("設定を「"+title+"」に結び付けますか？"))return;
+            snapshot();c().changes[key]._source.name=p.projectName;draw();
+          });
+        }
+      }
+    }
+  }
   function draw(){
     resize?.disconnect();
     root.replaceChildren();
@@ -303,6 +334,7 @@ export function makeEditor({draft,changed,el,button,sources,showProof,status}){
       if(grid&&old){grid.scrollLeft=old.scrollLeft;grid.scrollTop=old.scrollTop}
     });
     undoButton.className="undo-edit";undoButton.disabled=!undo.length;
+    audit(card);
     attrPanel(card);
     const choices=c().attributes.filter(a=>relevant(a,area));
     const dock=el("div","",card);dock.className="assignment-dock";
@@ -366,19 +398,21 @@ export function makeEditor({draft,changed,el,button,sources,showProof,status}){
       snapshot();
       for(const k of selected){
         const row=c().changes[k]??={};
+        const source=rows.find(r=>r.key===k).p;
+        if(mode!=="clear")ProjectTools.rememberSource(row,source,a?null:column);
         if(mode==="clear")delete row[column];
         else if(a?.type==="multi"){
           const set=new Set(row[column]||[]);
           if(mode==="remove")set.delete(value);else set.add(value);
           if(set.size)row[column]=[...set];else delete row[column];
         }else row[column]=choice?[value]:value;
-        if(!Object.keys(row).length)delete c().changes[k];
+        ProjectTools.cleanup(c(),k);
       }
       const n=selected.size;selected.clear();last=null;draw();status(n+"件を編集しました。「この端末に適用」で保存してください。");
     }
     function paint(){
       const norm=s=>s.normalize("NFKC").toLowerCase().replace(/\s/g,"");
-      visible=rows.map(r=>({...r,view:effective(r.p,c())})).filter(r=>
+      visible=rows.map(r=>({...r,view:effective(r.p,c(),r.blocked?{change:{},reason:'要確認'}:{change:c().changes[r.key]||{}})})).filter(r=>
         (!region||r.doc.region===region)&&(!match||c().changes[r.key]?.[column]?.includes(match))&&
         (!missing||!get(r.view,column))&&norm([r.p.projectNumber,...cols.map(([k])=>get(r.view,k))].join(" ")).includes(norm(query)));
       wrap.replaceChildren();
@@ -397,10 +431,10 @@ export function makeEditor({draft,changed,el,button,sources,showProof,status}){
       const checks=[];
       function sync(){
         for(const [box,key,tr] of checks){box.checked=selected.has(key);tr.classList.toggle("selected",box.checked)}
-        all.checked=selected.size===visible.length;all.indeterminate=!!selected.size&&!all.checked;
+        all.checked=selected.size===visible.filter(r=>!r.blocked).length;all.indeterminate=!!selected.size&&!all.checked;
         count.textContent=visible.length+"件中 "+selected.size+"件選択";apply.disabled=!selected.size;
       }
-      all.onchange=()=>{selected=new Set(all.checked?visible.map(r=>r.key):[]);last=null;sync()};
+      all.onchange=()=>{selected=new Set(all.checked?visible.filter(r=>!r.blocked).map(r=>r.key):[]);last=null;sync()};
       let docId=null;
       visible.forEach((r,i)=>{
         if(docId!==r.doc.id){
@@ -409,23 +443,24 @@ export function makeEditor({draft,changed,el,button,sources,showProof,status}){
           header.className="doc-group";header.textContent=[r.doc.region,r.doc.name].filter(Boolean).join(" ｜ ");
         }
         const tr=body.insertRow(),box=el("input","",tr.insertCell());
-        box.type="checkbox";box.setAttribute("aria-label",r.p.projectNumber+" を選択");
-        checks.push([box,r.key,tr]);
-        tr.insertCell().textContent=r.p.projectNumber;
+        box.type="checkbox";box.disabled=r.blocked;box.setAttribute("aria-label",r.p.projectNumber+" を選択");
+        if(!r.blocked)checks.push([box,r.key,tr]);
+        tr.insertCell().textContent=r.p.projectNumber+(r.blocked?"（要確認）":"");
         button(tr.insertCell(),"p."+r.page,()=>showProof(r.doc,r.page,{enabled:false}));
         for(const [id] of cols){
           const cell=tr.insertCell();
           cell.textContent=get(r.view,id)||"—";
           if(id===column)cell.classList.add("target");
-          if(c().changes[r.key]?.[id]!==undefined){
+          if(!r.blocked&&c().changes[r.key]?.[id]!==undefined){
             cell.classList.add("amended");cell.title="元の値："+(get({...r.p,attributes:{}},id)||"なし");
           }
         }
         tr.onclick=e=>{
-          if(e.target.closest("button"))return;
+          if(r.blocked||e.target.closest("button"))return;
           const on=!selected.has(r.key);
           const from=e.shiftKey&&last!==null?last:i;
           for(let n=Math.min(i,from);n<=Math.max(i,from);n++){
+            if(visible[n].blocked)continue;
             if(on)selected.add(visible[n].key);else selected.delete(visible[n].key);
           }
           last=i;sync();

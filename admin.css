@@ -126,3 +126,6 @@ details summary{cursor:pointer;color:#075477;font-weight:650}
 .choice-palette:has(.option-area){max-height:none;overflow:visible}
 .choice-palette .option-area summary{background:#f2f8fa;padding:4px 8px}
 .choice-palette .area-options button{padding:4px 8px}
+.comparison{margin:10px 0;padding:10px 14px;border-radius:10px;background:#edf5fa}
+.comparison[open] .bar strong{color:#ac1725;overflow-wrap:anywhere}
+.comparison:has(.bar) summary{color:#aa1522}

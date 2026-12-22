@@ -82,7 +82,7 @@ function setupPublishing(){
     if(!isSecureContext||!navigator.onLine)return status("公開にはオンラインのHTTPSまたはlocalhostが必要です。",true);
 
     const list=$("change-list"),edits=ProjectTools.config(applied).changes;
-    list.querySelector("summary").textContent="公開する企画修正・割り当て "+Object.keys(edits).length+"件（個人情報を含めないでください）";
+    list.querySelector("summary").textContent="公開する企画修正・割り当て "+Object.keys(edits).length+"件（原本の企画名と修正前の値も公開されます）";
     list.querySelector("pre").textContent=JSON.stringify(edits,null,2);
     list.open=Object.keys(edits).length>0;
     $("publish-version").textContent="現在の公開版　"+formatSettingsVersion(published.savedAt);

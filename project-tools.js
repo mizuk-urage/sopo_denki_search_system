@@ -23,18 +23,71 @@
     c.outdoorPresetVersion=2;
   }
   const config=s=>s.projects||{
-    year:"2026",flags:["フラグ1","フラグ2","フラグ3"],indoor:true,rooms:true,region:true,power:true,room:true,
+    flags:["フラグ1","フラグ2","フラグ3"],indoor:true,rooms:true,region:true,power:true,room:true,
     outdoorPresetVersion:2,attributes:[outdoorPreset()],
     changes:{}
   };
-  const identity=(p,c)=>JSON.stringify([c.year,p.area,String(p.projectNumber??"").trim()]);
+  // Keep exact source numbers for display and storage. Only matching ignores separators.
+  const nameKey=v=>String(v??"").normalize("NFKC").toLowerCase().replace(/\s/g,"");
+  const numberKey=v=>nameKey(v).replace(/[-‐‑‒–—―−﹣]/g,"")||nameKey(v);
+  const identity=p=>JSON.stringify([p.area,String(p.projectNumber??"").trim()]);
+  const matchKey=p=>JSON.stringify([p.area,numberKey(p.projectNumber)]);
+  const fieldValue=(p,id)=>String((id.startsWith("extra_")?p.extraFields?.[id]:p[id])??"");
+  const fieldKey=(id,v)=>id==="approvedPower"?nameKey(v).replace(/[w,]/g,""):nameKey(v);
+  function parseId(key){
+    const parts=JSON.parse(key);
+    if(!Array.isArray(parts)||![2,3].includes(parts.length))throw Error("企画番号を確認してください");
+    const [area,projectNumber]=parts.slice(-2);
+    return {area,projectNumber};
+  }
+  function reconcile(records,c){
+    const index=new Map(), local=new Map(),used=new Set(),issues=[];
+    function add(map,p,item){
+      const key=matchKey(p);
+      if(!map.has(key))map.set(key,[]);
+      map.get(key).push(item);
+    }
+    for(const p of records)add(local,p,p);
+    for(const [key,row] of Object.entries(c.changes))add(index,parseId(key),{key,row});
+    const matches=new Map();
+    for(const p of records){
+      const k=matchKey(p),entries=index.get(k)||[];
+      const entry=entries[0],source=entry?.row._source;
+      const ambiguous=local.get(k).length>1||entries.length>1;
+      const mismatch=source&&nameKey(source.name)!==nameKey(p.projectName)&&
+        (!entry.row.projectName||nameKey(entry.row.projectName)!==nameKey(p.projectName));
+      if(entry)for(const e of entries)used.add(e.key);
+      const reason=ambiguous?"同じ番号の候補が複数あります":mismatch?"企画名が一致しません（設定："+source.name+"）":"";
+      const match={key:entry?.key||identity(p),reason,ambiguous,change:reason?{}:entry?.row||{}};
+      matches.set(p,match);
+      if(reason)issues.push({p,reason,key:match.key,ambiguous});
+    }
+    for(const entries of index.values())for(const {key,row} of entries){
+      if(used.has(key))continue;
+      const p=parseId(key),name=row._source?.name;
+      const candidates=name?records.filter(r=>r.area===p.area&&nameKey(r.projectName)===nameKey(name)):[];
+      issues.push({p:{...p,projectName:name||""},key,reason:candidates.length?
+        "同名の企画があります。番号を確認してください（"+candidates.map(r=>r.projectNumber).join("、")+"）":"対応する企画がありません"});
+    }
+    return {matches,issues};
+  }
+  function rememberSource(row,p,id){
+    row._source??={name:p.projectName,fields:{}};
+    if(id)row._source.fields[id]=fieldValue(p,id);
+  }
+  function cleanup(c,key){
+    const row=c.changes[key];
+    if(!row)return;
+    if(row._source)for(const id of Object.keys(row._source.fields))if(!(id in row))delete row._source.fields[id];
+    if(!Object.keys(row).some(id=>id!=="_source"))delete c.changes[key];
+  }
+
   const relevant=(a,area)=>a.area==="both"||a.area===area;
   const standard=["projectName","organization","location","tentNumber","controlRoom","approvedPower","powerDetails","region","otherText"];
   function validate(c){
     const check=(ok,msg)=>{if(!ok)throw Error(msg||"企画情報の設定を確認してください")};
     const name=v=>typeof v==="string"&&v.trim()&&v.length<=80;
     const unique=names=>Array.isArray(names)&&names.every(name)&&new Set(names.map(n=>n.trim())).size===names.length;
-    check(c&&/^\d{4}$/.test(c.year)&&typeof c.year==="string","年度は4桁で入力してください");
     check(unique(c.flags)&&!c.flags.includes('未設定')&&c.flags.length===3,"フラグ名は重複しない3つの名前を指定してください");
     check(["indoor","rooms","region","power","room"].every(k=>typeof c[k]==="boolean"));
     check(Array.isArray(c.attributes)&&unique(c.attributes.map(a=>a.name)),"項目名の空欄や重複を確認してください");
@@ -48,9 +101,14 @@
     }
     check(c.changes&&typeof c.changes==="object"&&!Array.isArray(c.changes));
     for(const [key,row] of Object.entries(c.changes)){
-      const [year,area,num]=JSON.parse(key);
-      check(year===c.year&&["indoor","outdoor"].includes(area)&&typeof num==="string"&&num.length>0&&row&&typeof row==="object"&&!Array.isArray(row));
+      const {area,projectNumber:num}=parseId(key);
+      check(["indoor","outdoor"].includes(area)&&typeof num==="string"&&num.length>0&&row&&typeof row==="object"&&!Array.isArray(row));
       for(const [k,v] of Object.entries(row)){
+        if(k==="_source"){
+          check(v&&typeof v.name==="string"&&v.fields&&typeof v.fields==="object"&&!Array.isArray(v.fields));
+          for(const [id,prior] of Object.entries(v.fields))check((standard.includes(id)||/^extra_[a-z0-9_]+$/.test(id))&&typeof prior==="string");
+          continue;
+        }
         const a=attrs.get(k);
         if(a){
           check(relevant(a,area));
@@ -100,10 +158,18 @@
   function circuits(p,includeRoom=true){
     return [...new Set(circuitGroups(p,includeRoom).flat())];
   }
-  function effective(raw,c){
-    const change=c.changes[identity(raw,c)]||{};
+  function effective(raw,c,match=reconcile([raw],c).matches.get(raw)){
+    const {change,reason}=match;
     const p={...raw,extraFields:{...raw.extraFields},attributes:{},circuits:[]};
+    p.sourceName=raw.projectName;p.matchWarning=reason;p.ambiguous=match.ambiguous;
+    p.conflicts=[];
     for(const [key,v] of Object.entries(change)){
+      if(key==="_source"||(!key.startsWith("extra_")&&!standard.includes(key)))continue;
+      const local=fieldValue(raw,key),before=change._source?.fields?.[key];
+      if(fieldKey(key,local)!==fieldKey(key,v)&&
+         (before===undefined||fieldKey(key,before)!==fieldKey(key,local))){
+        p.conflicts.push({key,local,shared:v,before});
+      }
       if(key.startsWith("extra_"))p.extraFields[key]=v;
       else if(standard.includes(key))p[key]=v;
     }
@@ -119,5 +185,5 @@
     }
     return p;
   }
-  globalThis.ProjectTools={areas,config,initializeOutdoor,identity,validate,relevant,standard,hasRoom,circuits,effective};
+  globalThis.ProjectTools={nameKey,numberKey,matchKey,parseId,reconcile,rememberSource,cleanup,areas,config,initializeOutdoor,identity,validate,relevant,standard,hasRoom,circuits,effective};
 })();

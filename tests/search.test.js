@@ -15,7 +15,7 @@ assert.equal(normalize("００１２"), "0012");
 assert.equal(data.records.length, 0, "the shipped initial dataset is empty");
 assert.ok(standalone.includes('"records":[]'), "standalone HTML embeds the empty initial dataset");
 assert.ok(!searchHtml.includes("コピカツ") && !standalone.includes("コピカツ"), "the shipped search screen has no sample project name");
-assert.ok(serviceWorker.includes("festival-search-v74") && serviceWorker.includes('"./search.html"') && serviceWorker.includes('"./project.html"') && serviceWorker.includes('"./recover.html"'), "offline cache includes the search, recovery and dedicated project pages");
+assert.ok(serviceWorker.includes("festival-search-v75") && serviceWorker.includes('"./search.html"') && serviceWorker.includes('"./project.html"') && serviceWorker.includes('"./recover.html"'), "offline cache includes the search, recovery and dedicated project pages");
 assert.notEqual(normalize("0012"), normalize("12"));
 assert.equal(normalize(" C－4　屋 外 "), "c4屋外");
 assert.equal(formatApprovedPower("1600"), "1600W");
@@ -54,7 +54,7 @@ assert.ok(app.includes('const slotId=`slot:${slot.id}`') && app.includes("remove
 assert.ok(searchHtml.includes("import-review") && app.includes("create-project-pages"), "power sheet candidates have a review-and-create step");
 assert.ok(app.includes("create-project-pages") && app.includes("upload-actions") && app.includes('value="multiple"') && app.includes('value="single"'), "power registration buttons sit beside uploads in both file modes");
 assert.ok(app.includes('"third","第三エリア"') && app.includes('"stone-plaza","石の広場周辺"') && app.includes('"matsumi","松美池周辺"') && app.includes('"outdoor",area:"屋外"') && app.includes('"other","その他"'), "indoor and outdoor region slots are configured, including outdoor other");
-assert.ok(guideHtml.includes("バージョン 1.6.12") && searchHtml.includes("バージョン 1.6.12"), "the current app version is visible on its guide and search pages");
+assert.ok(guideHtml.includes("バージョン 1.7.0") && searchHtml.includes("バージョン 1.7.0"), "the current app version is visible on its guide and search pages");
 assert.ok(guideHtml.includes('id="update-app"') && searchHtml.includes('id="update-app"') && app.includes("registration.update()"), "a subtle app update control is available on the guide and search screens");
 assert.ok(serviceWorker.includes('event.request.mode === "navigate"') && fs.existsSync(require("node:path").join(projectRoot, "recover.html")), "online navigations refresh from the network and a recovery page is available for older broken caches");
 assert.ok(app.includes("formatApprovedPower") && app.includes("isLargePowerProject") && app.includes("power-card-high") && fs.readFileSync(require("node:path").join(projectRoot,"styles.css"),"utf8").includes(".card.power-card-high"), "approved power shows watts and high-power project cards are highlighted");

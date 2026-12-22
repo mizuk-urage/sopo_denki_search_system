@@ -1,12 +1,25 @@
 function createFilters({input,state,results,render,safe,isLargePowerProject,formatApprovedPower}){
   const $=id=>document.getElementById(id);
-  const {config,identity,hasRoom}=ProjectTools;
+  const {config,matchKey,nameKey,hasRoom}=ProjectTools;
   const settings=()=>config(Sopo.active);
   const panel=$("more-panel"),more=$("more-filter"),chips=$("filter-chips");
   const key=Sopo.key+":search",flagKey=Sopo.key+":flags:";
   let selected=[],buttons=[],lastSchema="";
+  const flagId=p=>Sopo.key+":personal:"+JSON.stringify([matchKey(p),nameKey(p.sourceName??p.projectName)]);
+  function migrate(records){
+    try{
+      const byKey=new Map(records.filter(p=>!p.ambiguous).map(p=>[matchKey(p),p]));
+      for(const key of Object.keys(localStorage).filter(k=>k.startsWith(flagKey))){
+        const project=byKey.get(matchKey(ProjectTools.parseId(key.slice(flagKey.length))));
+        if(!project)continue;
+        const id=flagId(project);
+        localStorage.setItem(id,String((Number(localStorage.getItem(id))|Number(localStorage.getItem(key)))&7));
+        localStorage.removeItem(key);
+      }
+    }catch{}
+  }
   const flags=p=>{
-    try{return Number(localStorage.getItem(flagKey+identity(p,settings())))&7}catch{return 0}
+    try{return Number(localStorage.getItem(flagId(p)))&7}catch{return 0}
   };
   function flagsHtml(p){
     const mask=flags(p),idx=buttons.push(p)-1;
@@ -17,7 +30,7 @@ function createFilters({input,state,results,render,safe,isLargePowerProject,form
     const b=e.target.closest("[data-flag]");
     if(!b)return;
     const p=buttons[Number(b.dataset.project)],bit=1<<Number(b.dataset.flag);
-    const next=flags(p)^bit,id=flagKey+identity(p,settings());
+    const next=flags(p)^bit,id=flagId(p);
     try{
       if(next)localStorage.setItem(id,String(next));else localStorage.removeItem(id);
     }catch{alert("フラグを保存できません。ブラウザーの保存設定を確認してください。");return}
@@ -132,7 +145,7 @@ function createFilters({input,state,results,render,safe,isLargePowerProject,form
     restore();
     more.onclick=()=>{panel.hidden=!panel.hidden;render()};
     window.addEventListener("pageshow",e=>{if(e.persisted){restore();render()}});
-    window.addEventListener("storage",e=>{if(e.key?.startsWith(flagKey))render()});
+    window.addEventListener("storage",e=>{if(e.key?.startsWith(Sopo.key+":personal:"))render()});
   }
-  return {filter,flagsHtml,reset:()=>{buttons=[]}};
+  return {migrate,filter,flagsHtml,reset:()=>{buttons=[]}};
 }

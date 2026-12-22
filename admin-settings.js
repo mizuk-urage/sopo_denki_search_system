@@ -140,6 +140,12 @@ function formatSettingsVersion(savedAt) {
     applyPublished(data);
   }
   async function sync(){
+    try{
+      const latest=JSON.parse(localStorage.getItem(cacheKey));
+      if(latest&&(!Sopo.remote||Date.parse(latest.savedAt)>Date.parse(Sopo.remote.savedAt)))
+        applyPublished(validatePublished(latest));
+    }catch{}
+    applyPublished(Sopo.remote);
     if(typeof window==="undefined"||typeof location==="undefined"||location.protocol==="file:"||!navigator.onLine)return;
     const abort=new AbortController(),timer=setTimeout(()=>abort.abort(),3500);
     try{
@@ -152,13 +158,10 @@ function formatSettingsVersion(savedAt) {
       const fetched=validatePublished(JSON.parse(raw));
       // GitHub's raw endpoint can still return the previous file immediately after upload.
       if(Sopo.remote&&Date.parse(fetched.savedAt)<Date.parse(Sopo.remote.savedAt))return;
-      remember(fetched);
+      Sopo.warning="";remember(fetched);
     }catch{
       if(!navigator.onLine)return;
-      // Do not keep using an obsolete public configuration after an online failure.
-      try{localStorage.removeItem(cacheKey)}catch{}
-      applyPublished(null);
-      Sopo.warning="公開設定が取得できないか、内容に不備があります。本体の初期設定を使用しています。";
+      Sopo.warning=Sopo.remote?"通信に失敗したため前回の設定を使用中です。":"公開設定を取得できず、初期設定を使用しています。";
     }
     finally{clearTimeout(timer)}
   }
@@ -173,11 +176,7 @@ function formatSettingsVersion(savedAt) {
     const number=String(record.tentNumber||record.location||"").trim().replace(/(?:\s*テント)+$/u,"").trim();
     return /^(なし|無|[-－—]|)$/u.test(number)?"":number+" テント";
   }
-  const Sopo=globalThis.Sopo={placeText,key,defaults,validate,desktop,repo,remember,warning:""};
+  const Sopo=globalThis.Sopo={placeText,key,defaults,validate,desktop,repo,remember,sync,warning:""};
   applyPublished(null);
-  try{
-    const cached=JSON.parse(localStorage.getItem(cacheKey));
-    if(cached)applyPublished(validatePublished(cached));
-  }catch{}
   Sopo.ready=sync();
 })();

@@ -85,3 +85,8 @@ a,.title-link,.detail-link,.back-link,.open-pdf,.page-links a{color:var(--festiv
 #filter-chips button:last-child{background:white}
 @media(max-width:500px){.filters{gap:4px}.filters .filter,#more-filter{padding:8px 6px;flex:auto;font-size:.86rem}}
 .card .info-heading{font-size:1rem;color:var(--festival-blue);margin:0 0 8px}
+.conflict,.sync-problem{color:#a51324;background:#fff1f2;border-left:4px solid #c61c32;padding:9px 12px;font-size:.92rem;overflow-wrap:anywhere}
+.data-refresh{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0;font-size:.9rem}
+.data-refresh small{width:100%;color:#485763}
+#refresh-data{background:#10334b;color:white;border:0;border-radius:9px;padding:11px 16px;font:inherit;font-weight:700;cursor:pointer}
+#refresh-data:disabled{opacity:.6}

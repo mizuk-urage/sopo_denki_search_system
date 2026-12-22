@@ -101,8 +101,8 @@ for(const bad of [null,"bad json",'{"schema":1}',JSON.stringify({...JSON.parse(g
   published=good;await q.reload();await q.evaluate(()=>Sopo.ready);
   assert.equal(await q.innerText("h1"),"公開テスト");
   published=bad;await q.reload();await q.evaluate(()=>Sopo.ready);
-  assert(await q.evaluate(()=>Sopo.active===Sopo.defaults&&!Sopo.remote));
-  assert.equal(await q.innerText("h1"),"導入の方法と使い方");
+  assert(await q.evaluate(()=>Sopo.published===Sopo.remote&&!!Sopo.remote&&!!Sopo.warning));
+  assert.equal(await q.innerText("h1"),"公開テスト");
 }
 published=JSON.stringify({...JSON.parse(good),indoorWatts:999});
 await begin();await publish();await p.waitForSelector('#confirm-publish:enabled');assert.equal(writes,2);assert((await p.innerText('#publish-message')).includes('変更されています'));
