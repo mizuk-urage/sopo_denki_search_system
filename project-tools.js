@@ -124,6 +124,9 @@
   }
   const clean=s=>String(s??"").normalize("NFKC").toUpperCase().replace(/\s/g,"");
   const hasRoom=p=>!!clean(p.controlRoom)&&!/^(なし|無|-|無し)$/.test(clean(p.controlRoom));
+  // Match compound colors before their components, regardless of list order.
+  const colors=["紫","赤","青","緑","黄","黒","白","茶","橙","桃","灰","水","オレンジ","ピンク","黄緑","青緑","赤紫","青紫","黄橙"];
+  const circuitPattern="("+colors.sort((a,b)=>b.length-a.length).join("|")+")"+String.raw`(?:色)?[-ー]?(\d+)?(?:\((\d+)(?:階|F)\))?`;
   function circuitGroups(p,includeRoom=true){
     const power=clean(p.approvedPower).match(/\d+/g);
     if(power?.every(n=>Number(n)===0))return [["なし"],[]];
@@ -133,7 +136,7 @@
       const rooms=clean(place).split(/[,、・/]/).map(s=>s.match(/^(\d[A-Z])(\d)\d{2}$/));
       const room=rooms[0];
       if(!room||rooms.some(r=>!r||r[1]!==room[1]||r[2]!==room[2])){result.add("その他");return}
-      const re=/(オレンジ|ピンク|紫|赤|青|緑|黄|黒|白|茶|橙|桃|灰|水)(?:色)?[-ー]?(\d+)?(?:\((\d+)(?:階|F)\))?/g;
+      const re=new RegExp(circuitPattern,"g");
       for(const m of description.matchAll(re)){
         const floor=m[3]||room[2];
         result.add(room[1]+"棟"+floor+"階 "+m[1]+(m[2]||""));

@@ -85,12 +85,17 @@ export function makeEditor({draft,changed,el,button,sources,showProof,status}){
     };
     return section;
   }
+  const outdoorItem=a=>a.id==="outdoorCircuit"||a.name==="屋外使用系統";
+  const groupName=o=>{
+    const cut=o.name.lastIndexOf("-");
+    return cut>0?o.name.slice(0,cut):ProjectTools.areas[/^area_(\d+)_/.exec(o.id)?.[1]]||"その他";
+  };
+  const destinations=new Map();
   function optionContainers(parent,a,mode){
     const groups=new Map();
-    if(a.id!=="outdoorCircuit"&&a.name!=="屋外使用系統")return ()=>parent;
+    if(!outdoorItem(a))return ()=>parent;
     return o=>{
-      const idx=/^area_(\d+)_/.exec(o.id)?.[1];
-      const area=ProjectTools.areas.find(x=>o.name.startsWith(x+"-"))||ProjectTools.areas[idx]||"その他";
+      const area=groupName(o);
       if(!groups.has(area)){
         const section=fold(parent,JSON.stringify([mode,a.id,area]),area);
         section.className="option-area";
@@ -102,8 +107,12 @@ export function makeEditor({draft,changed,el,button,sources,showProof,status}){
   }
   function attrPanel(parent){
     const panel=el("div","",parent);
-    el("h3","追加項目・選択肢の編集 ／ ＋ 項目を追加",panel);
-    const list=el("div","",panel);
+    const create=el("section","",panel);create.className="create-item";
+    el("h3","新しい項目を追加",create);
+    const current=el("section","",panel);current.className="existing-items";
+    el("h3","登録済みの項目を編集",current);
+    el("p","項目名を押すと開閉できます。選択肢は各項目の中で追加・変更できます。",current);
+    const list=el("div","",current);
     if(!c().attributes.some(a=>relevant(a,area)))el("p","追加項目はありません。",list);
     function removeField(id,option){
       for(const [key,row] of Object.entries(c().changes)){
@@ -138,6 +147,20 @@ export function makeEditor({draft,changed,el,button,sources,showProof,status}){
         c().attributes=c().attributes.filter(x=>x!==a);removeField(a.id);
       }));
       if(a.type==="multi"){
+        const addRow=bar(group);addRow.classList.add("option-create");
+        let destination,newArea;
+        if(outdoorItem(a)){
+          const names=[...new Set(a.options.map(groupName))];
+          const pairs=names.map((name,i)=>[String(i),name]);
+          const previous=names.indexOf(destinations.get(a.id));
+          destination=select(addRow,"追加先エリア",[["","指定なし"],...pairs,["__new","＋ 新しいエリア"]],previous<0?"":String(previous),v=>{
+            newArea.parentElement.hidden=v!=="__new";
+            if(v==="__new")newArea.focus();
+          });
+          newArea=input(addRow,"新しいエリア名","",()=>{});
+          newArea.size=10;newArea.maxLength=60;newArea.parentElement.hidden=true;
+        }
+        if(destination)el("p","エリアを選んで「A」と入力すると、エリア名に「-A」が付きます。",group);
         const opts=bar(group);
         const container=optionContainers(opts,a,"edit");
         a.options.forEach((o,i)=>{
@@ -153,32 +176,43 @@ export function makeEditor({draft,changed,el,button,sources,showProof,status}){
           button(unit,"←",()=>{snapshot();a.options.splice(i-1,0,...a.options.splice(i,1));refreshPanel()}).disabled=!i;
           button(unit,"×",()=>remove(o.name,()=>{a.options.splice(i,1);removeField(a.id,o.id)}));
         });
-        const add=input(opts,"新しい選択肢","",()=>{});add.size=13;add.maxLength=80;add.className="new-option";
+        const add=input(addRow,"新しい選択肢","",()=>{});add.size=13;add.maxLength=80;add.className="new-option";
         const submit=()=>{
-          const name=add.value.trim();
+          const raw=add.value.trim();
+          const prefix=destination?.value==="__new"?newArea.value.trim():destination?.value?destination.selectedOptions[0].text:"";
+          if(destination?.value==="__new"&&(!prefix||a.options.some(o=>groupName(o)===prefix)))return status("新しいエリア名を確認してください。既存のエリアは一覧から選べます。",true);
+          if(!raw||prefix&&raw.includes("-")&&!raw.startsWith(prefix+"-"))return status("選択肢名にはエリア名に続く文字を入力してください。",true);
+          const name=prefix&&!raw.startsWith(prefix+"-")?prefix+"-"+raw:raw;
+          if(name.length>80||prefix&&(!name.slice(prefix.length+1)||name.slice(prefix.length+1).includes("-")))return status("選択肢名はエリア名を含めて80文字以内で、末尾にはハイフンを使わず入力してください。",true);
           if(!name||name==="未設定"||a.options.some(o=>o.name===name))return status("選択肢は空欄や重複を避けてください。",true);
           snapshot();const id=uid();a.options.push({id,name});
+          if(destination){
+            destinations.set(a.id,prefix);
+            for(const mode of ["edit","assign"])folded.delete(JSON.stringify([mode,a.id,groupName({id,name})]));
+          }
           matrix=true;column=a.id;resetSelection();picked.set(a.id,id);
           refreshPanel();
           Array.from(root.querySelectorAll(".item-group")).find(g=>g.dataset.item===a.id)?.querySelector(".new-option")?.focus();
         };
-        button(opts,"＋ 選択肢",submit);add.onkeydown=e=>{if(e.key==="Enter"&&!e.isComposing)submit()};
+        button(addRow,"＋ 選択肢",submit);add.onkeydown=e=>{if(e.key==="Enter"&&!e.isComposing)submit()};
       }
     }
-    el("p","複数選択は絞り込みにも使えます。自由記述はキーワードで検索できます。",panel);
-    const row=bar(panel);
+    const row=bar(create);
     const name=input(row,"追加する項目名","",()=>{});
     const hints={
       multi:"複数選択：当てはまるものをいくつでも選べます。",
-      text:"自由記述：文字や文章を入力します。",
+      text:"自由記述：文字や文章を入力します。記入内容はキーワード検索できます。",
     };
     const type=select(row,"入力形式",[["multi","複数選択"],["text","自由記述"]],"multi",v=>{hint.textContent=hints[v]});
-    const hint=el("p",hints[type.value],panel);
+    const hint=el("p",hints[type.value],create);name.maxLength=80;
     const scope=select(row,"対象",[[area,area==="indoor"?"屋内":"屋外"],["both","共通"]],area,()=>{});
     button(row,"＋ 項目を追加",()=>{
       if(!name.value.trim()||c().attributes.some(a=>a.name===name.value.trim()))return status("項目名を確認してください。",true);
       snapshot();matrix=true;column="attr_"+uid();resetSelection();
       c().attributes.push({id:column,name:name.value.trim(),type:type.value,area:scope.value,filter:type.value==="multi",show:true,options:[]});refreshPanel();
+      const added=root.querySelector('.item-group[data-item="'+column+'"]');
+      added?.scrollIntoView({block:"center"});
+      added?.querySelector(".new-option")?.focus({preventScroll:true});
     });
   }
   const picked=new Map();

@@ -5,6 +5,10 @@ const p={area:"indoor",projectNumber:"001",projectName:"カフェ",location:"３
 assert.deepEqual(T.circuits(p),["3A棟3階 緑1","3A棟3階 緑2","3A棟2階 赤3","1E棟3階 緑3"]);
 assert.deepEqual(T.circuits({...p,location:"1E401,1E402",powerDetails:"緑1（2階）、青2、3"}),["1E棟2階 緑1","1E棟4階 青2","1E棟4階 青3"]);
 assert.deepEqual(T.circuits({...p,location:"体育館"},false),["その他"]);
+for(const detail of ["黄緑1","黄 緑 １","黄\n緑色-1"]){
+  assert.deepEqual(T.circuits({...p,location:"6A302",powerDetails:detail}),["6A棟3階 黄緑1"]);
+}
+assert.deepEqual(T.circuits({...p,powerDetails:"黄緑1(2F)、2、黄、緑1（控室：黄緑3）"}),["3A棟2階 黄緑1","3A棟3階 黄緑2","3A棟3階 黄","3A棟3階 緑1","1E棟3階 黄緑3"]);
 assert.notEqual(T.identity(p,c),T.identity({...p,projectNumber:"1"},c));
 assert.equal(T.identity(p,c),T.identity(p,{...c,year:"2027"}));
 c.changes[T.identity(p,c)]={location:"2A205",approvedPower:"1800"};

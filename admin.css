@@ -129,3 +129,16 @@ details summary{cursor:pointer;color:#075477;font-weight:650}
 .comparison{margin:10px 0;padding:10px 14px;border-radius:10px;background:#edf5fa}
 .comparison[open] .bar strong{color:#ac1725;overflow-wrap:anywhere}
 .comparison:has(.bar) summary{color:#aa1522}
+.attribute-editor{background:transparent;padding:0;display:grid;gap:18px;grid-template-columns:minmax(0,1fr)}
+.create-item,.existing-items{padding:16px 18px;border-radius:12px}
+.create-item{border:1px solid #f1bc83;background:#fff7ed}
+.create-item h3{color:#874006;margin-bottom:10px}
+.create-item button{background:#ff922b;border-color:#d66c0a;color:#192532}
+.create-item p,.existing-items>p{margin:6px 0 0}
+.existing-items{background:#eff7fb;border:1px solid #c8dfeb}
+.existing-items h3{color:#094b68}
+.option-create{background:#e8f9fd;border-radius:8px;padding:10px;margin:12px 0}
+.option-create button{background:#07617d;border-color:#07617d;color:white}
+.option-create label,.create-item label{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.item-group .area-options{flex-wrap:wrap}
+.item-group{scroll-margin-top:120px}

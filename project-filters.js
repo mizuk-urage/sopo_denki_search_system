@@ -76,8 +76,14 @@ function createFilters({input,state,results,render,safe,isLargePowerProject,form
     }
     for(const a of c.attributes){
       if(a.type!=="multi")continue;
-      const opts=unique(records.flatMap(p=>p.attributes[a.id]||[]));
-      groups.push([a.id,a.name,[...opts,"未設定"],p=>!p.attributes[a.id]?[]:p.attributes[a.id].length?p.attributes[a.id]:["未設定"]]);
+      const values=p=>{
+        const assigned=p.attributes[a.id];
+        if(!assigned)return [];
+        if(!assigned.length)return ["未設定"];
+        return assigned;
+      };
+      const opts=unique(records.flatMap(values));
+      groups.push([a.id,a.name,opts,values,a.type]);
     }
     return groups.filter(g=>g[2].length);
   }
@@ -97,14 +103,14 @@ function createFilters({input,state,results,render,safe,isLargePowerProject,form
     });
     if(schema!==lastSchema){
       lastSchema=schema;panel.replaceChildren();
-      for(const [id,title,options] of groups){
+      for(const [id,title,options,,kind] of groups){
         const field=document.createElement("fieldset"),legend=document.createElement("legend");
         legend.textContent=title;field.append(legend);
-        if(id==="circuits"||options.length>8){
+        if(kind||id==="circuits"||options.length>8){
           const select=document.createElement("select");
           select.setAttribute("aria-label",title);
           select.add(new Option("選択して追加",""));
-          for(const value of options)select.add(new Option(value.replace(/^屋[内外] ｜ /,""),value));
+          for(const value of options)select.add(new Option(id==="circuits"?value.replace(/^屋内 ｜ /,""):value,value));
           select.onchange=()=>{const v=select.value;select.value="";if(v&&!has(id,v))toggle(id,v)};
           field.append(select);
         }else options.forEach((value,i)=>{
@@ -123,7 +129,7 @@ function createFilters({input,state,results,render,safe,isLargePowerProject,form
     chips.replaceChildren();
     for(const [id,val] of selected){
       const b=document.createElement("button");
-      const title=groups.find(g=>g[0]===id&&g[2].includes(val))?.[1];
+      const [,title]=groups.find(g=>g[0]===id&&g[2].includes(val))||[];
       b.textContent=(id==="circuits"?"":(title||"")+"：")+val+" ×";
       b.onclick=()=>toggle(id,val);chips.append(b);
     }
