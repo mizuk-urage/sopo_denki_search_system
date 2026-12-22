@@ -1,5 +1,7 @@
 # AIへの引継ぎ
 
+本体を更新するたびに、設定値の変更がない場合も key 側の settings.json を検証し、verifiedAppVersion を更新してください。手順は AGENTS.md を参照してください。
+
 token/ 内は秘密情報です。内容を表示・配布せず、作業フォルダー直下をWeb配信しないでください。設定の共有先は sopo_denki_search_system_key の settings.json です。管理手順は ADMIN.md を参照してください。
 
 アプリの版を更新する際は、READMEと画面の版番号を合わせ、[更新履歴](CHANGELOG.md) に日付・変更点・必要な移行手順を追記してください。管理設定だけの更新は設定の保存日時で管理します。
