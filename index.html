@@ -19,7 +19,7 @@
   <meta name="twitter:title" content="sopo電力検索">
   <meta name="twitter:description" content="電力シートから企画を検索し、配線図を確認できるオフライン対応アプリ。">
   <meta name="twitter:image" content="https://mizuk-urage.github.io/sopo_denki_search_system/icons/icon-512.png?v=1.0.35">
-  <meta name="description" content="学園祭の企画を番号・名前・テント番号などで探すオフライン検索試作">
+  <meta name="description" content="電力シートから企画を検索し、配線図を確認できるオフライン対応アプリ。">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="sopo_denki_search_system">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -34,14 +34,14 @@
     <header>
       <p class="eyebrow">電気担当向けオフライン企画検索システム</p>
       <h1>導入の方法と使い方</h1>
-      <p class="app-version">バージョン 1.8.1</p>
-      <p class="intro">企画番号、企画名、キーワード、テント番号などの電力シートに記載してあるあらゆる情報から企画を検索できます</p>
+      <p class="app-version">バージョン 1.8.2</p>
+      <p class="intro">企画番号、企画名、テント番号、教室名など、電力シートから読み取った情報や追加項目の内容を検索できます。</p>
     </header>
 
     <section id="guide-panel" class="guide-panel" aria-label="使い方の説明">
       <div class="guide-intro-card">
         <h2>Sopo Denki Search System とは</h2>
-        <p>雙峰祭中、企画の確認を迅速に得るためのオフライン検索ツールです。あらかじめ、スマートフォンやPCに電力シートと配線図を登録しておくことで、オフラインで企画情報・電力シート・配線図にアクセスできます。</p>
+        <p>雙峰祭の企画と電力資料をすぐに確認できるオフライン検索ツールです。あらかじめ、スマートフォンやPCに電力シートと配線図を登録しておくことで、オフラインで企画情報・電力シート・配線図にアクセスできます。</p>
       </div>
 
       <aside id="guide-notice" class="guide-intro-card" hidden></aside>
@@ -49,7 +49,7 @@
         <article class="guide-step-card">
           <div class="step-badge">STEP 1</div>
           <h3>アプリをホーム画面に追加（推奨）</h3>
-          <p class="step-desc"><strong>現場でオフライン利用するため、ホーム画面に追加してからご利用ください。</strong>追加後は、ホーム画面のアイコンから直接検索画面が開きます。</p>
+          <p class="step-desc"><strong>現場で使う前にオンラインでアプリを開き、保存が完了するまでお待ちください。</strong>ホーム画面に追加すると、アイコンから直接検索画面を開けます。</p>
           <div class="guide-device-tips">
             <div class="device-tip">
               <strong>iPhone / iPad (Safari)</strong>
@@ -81,10 +81,10 @@
           <h3>電力シート・配線図を登録する</h3>
           <p class="step-desc">検索画面の<strong>「資料の登録」タブ</strong>からPDFファイルを登録します。</p>
           <ul class="guide-list">
-            <li><strong>電力シート</strong>: PDFから企画情報（番号・企画名・許可電力など）を自動抽出し、企画ページを作成します。</li>
-            <li><strong>配線図</strong>: 登録すると企画名のあるページを自動検出し、企画詳細から直接該当ページが開きます。</li>
+            <li><strong>電力シート</strong>: PDFを選ぶと自動で登録され、読み取った企画ごとにページが作成されます。</li>
+            <li><strong>配線図</strong>: 企画ページで企画名が見つかったページを表示します。見つからない場合も矢印で全ページを確認できます。</li>
           </ul>
-          <p class="step-note">※登録した資料はこの端末のブラウザー内だけに安全に保存され、外部サーバーへ送信されることはありません。</p>
+          <p class="step-note">登録したPDFはこの端末のブラウザー内に保存されます。別の端末やブラウザーでは再登録が必要です。</p>
         </article>
 
         <article class="guide-step-card">

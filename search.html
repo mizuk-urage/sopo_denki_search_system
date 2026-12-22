@@ -19,7 +19,7 @@
   <meta name="twitter:title" content="sopo電力検索">
   <meta name="twitter:description" content="電力シートから企画を検索し、配線図を確認できるオフライン対応アプリ。">
   <meta name="twitter:image" content="https://mizuk-urage.github.io/sopo_denki_search_system/icons/icon-512.png?v=1.0.35">
-  <meta name="description" content="学園祭の企画を番号・名前・テント番号などで探すオフライン検索試作">
+  <meta name="description" content="電力シートから企画を検索し、配線図を確認できるオフライン対応アプリ。">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="sopo_denki_search_system">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -34,8 +34,8 @@
     <header>
       <p class="eyebrow">電気担当向けオフライン企画検索システム</p>
       <h1>企画を探す</h1>
-      <div class="search-header-links"><p class="app-version">バージョン 1.8.1</p><a class="nav-back-link" href="./index.html">使い方・説明を見る →</a></div>
-      <p class="intro">企画番号、企画名、キーワード、テント番号などの電力シートに記載してあるあらゆる情報から企画を検索できます</p>
+      <div class="search-header-links"><p class="app-version">バージョン 1.8.2</p><a class="nav-back-link" href="./index.html">使い方・説明を見る →</a></div>
+      <p class="intro">企画番号、企画名、テント番号、教室名など、電力シートから読み取った情報や追加項目の内容を検索できます。</p>
       <section id="install-card" class="install-card" aria-label="アプリの追加">
         <strong id="install-title">このアプリをスマートフォンに追加</strong>
         <p id="install-help">ホーム画面に追加すると、次からアイコンで直接開けます。</p>
@@ -62,8 +62,8 @@
       <p id="status" class="status" aria-live="polite"></p>
       </div>
       <div id="document-search" hidden>
-        <p class="intro">各資料はこの端末だけに保存されます。電力シートは屋内・屋外ごとに、エリア別の複数ファイルか全体1ファイルを選べます。どの形式でも登録したPDFすべてから企画を作成し、検索します。</p>
-        <section class="data-refresh"><button id="refresh-data" type="button">最新情報に更新</button><span id="sync-notice" role="status"></span><small>登録済みのPDFから再生成します。登録時に手入力した変更は原本の内容に戻ります。</small></section>
+        <p class="intro">各資料はこの端末だけに保存されます。電力シートは屋内・屋外ごとに、エリア別の複数ファイルか全体1ファイルを選べます。PDFを選ぶと自動で登録します。差し替えるときだけ確認が表示されます。</p>
+        <section class="data-refresh"><button id="refresh-data" type="button">最新情報に更新</button><span id="sync-notice" role="status"></span><small>登録済みのPDFから再生成します。</small></section>
         <section class="upload-slots" aria-labelledby="upload-slots-title">
           <h2 id="upload-slots-title">資料の登録状況</h2>
           <div class="upload-slot-grid">
@@ -73,12 +73,6 @@
           <div id="power-slot-groups"></div>
           <p class="upload-help">ファイルサイズにアプリ側の固定上限はありません。保存できる大きさは、端末の空き容量とブラウザーにより異なります。</p>
           <p id="upload-status" class="status" aria-live="polite"></p>
-        </section>
-        <section id="import-review" class="import-review" hidden aria-label="電力シートから読み取った企画">
-          <h2>企画ページの内容を確認</h2>
-          <p class="meta">読み取った企画名・番号などを確認し、必要なら直してから作成してください。元PDFの該当ページも各企画ページに表示されます。</p>
-          <div id="import-preview" class="import-preview"></div>
-          <button id="cancel-project-pages" class="cancel-doc" type="button">今回は登録しない</button>
         </section>
       </div>
     </section>

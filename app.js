@@ -14,14 +14,20 @@ function isHighApprovedPower(value) {
   return isLargePowerProject({approvedPower:value,area:"indoor"});
 }
 
-function isLargePowerProject(record) {
+function powerCategory(record) {
   const values=formatApprovedPower(record?.approvedPower).match(/\d[\d,]*(?:\.\d+)?/g);
-  if (!values) return false;
-  const largest=Math.max(...values.map(n=>Number(n.replace(/,/g,""))));
+  if (!values) return "未検出";
+  const largest=Math.max(...values.map(n=>Number(n.replaceAll(",",""))));
   const area=record.area==="outdoor"?"outdoor":"indoor";
   const settings=globalThis.sopoAdminSettings;
   const limit=settings?.[area+"Watts"]??(area==="outdoor"?400:1600);
-  return (settings?.[area+"Inclusive"]??(area==="outdoor"))?largest>=limit:largest>limit;
+  const inclusive=settings?.[area+"Inclusive"]??(area==="outdoor");
+  if(inclusive?largest>=limit:largest>limit)return "大電力";
+  return largest>0?"通常電力":"0W";
+}
+
+function isLargePowerProject(record) {
+  return powerCategory(record)==="大電力";
 }
 
 function recordFields(record) {
@@ -86,30 +92,58 @@ function wiringPageSelection(projectName, pageTexts, pageCount) {
   return {matchedPages,displayPages:matchedPages.length?matchedPages:Array.from({length:total},(_,index)=>index+1),fallback:matchedPages.length===0};
 }
 
+const isAreaSpecific=record=>Boolean(record.region)&&record.region!=="全体";
+const completeness=record=>["projectName","organization","tentNumber","location","approvedPower","powerDetails","searchText"]
+  .filter(field=>record[field]).length;
+
+function mergeReferences(refs) {
+  const groups=new Map();
+  for(const ref of refs){
+    const key=JSON.stringify([ref.docId||"",ref.role||"",ref.label||""]);
+    const prior=groups.get(key);
+    groups.set(key,prior?{
+      ...prior,
+      pageStart:Math.min(prior.pageStart,ref.pageStart),
+      pageEnd:Math.max(prior.pageEnd,ref.pageEnd)
+    }:ref);
+  }
+  return [...groups.values()];
+}
+
+function mergeProject(previous,record) {
+  // Area-specific sheets take precedence. Within a tier, prefer the fuller record.
+  const preferFirst=isAreaSpecific(previous)!==isAreaSpecific(record)
+    ? isAreaSpecific(previous) : completeness(previous)>=completeness(record);
+  const [preferred,other]=preferFirst?[previous,record]:[record,previous];
+  const merged={...preferred};
+  for(const field of ["organization","location","tentNumber","approvedPower","controlRoom","powerDetails","otherText"]){
+    if(!merged[field]&&other[field])merged[field]=other[field];
+  }
+  merged.region=preferred.region||other.region;
+  merged.searchText=[...new Set([previous.searchText,record.searchText].filter(Boolean))].join(" ");
+  merged.keywords=[...new Set([...(previous.keywords||[]),...(record.keywords||[])])];
+  merged.localReferences=mergeReferences([...(previous.localReferences||[]),...(record.localReferences||[])]);
+  return merged;
+}
+
 function uniqueProjects(records) {
-  const unique = new Map();
-  const isAreaSpecific=record=>Boolean(record.region)&&record.region!=="全体";
+  const unique=new Map();
   const ordered=[...records].sort((a,b)=>Number(isAreaSpecific(b))-Number(isAreaSpecific(a)));
-  for (const record of ordered) {
-    const number=String(record.projectNumber??"").trim();
-    const name=ProjectTools.nameKey(record.projectName);
-    const key=JSON.stringify([record.area,ProjectTools.numberKey(number),name||record.id]);
+  for(const record of ordered){
+    const key=ProjectTools.sourceKey(record);
     const previous=unique.get(key);
-    if(!previous){unique.set(key,record);continue;}
-    const richness=value=>["projectName","organization","tentNumber","location","approvedPower","powerDetails","searchText"].filter(field=>value[field]).length;
-    const preferred=isAreaSpecific(previous)&&!isAreaSpecific(record)?previous:richness(record)>richness(previous)?record:previous;
-    const other=preferred===record?previous:record;
-    const refsByKey=new Map();
-    for(const ref of [...(previous.localReferences||[]),...(record.localReferences||[])]){
-      const refKey=`${ref.docId||""}|${ref.role||""}|${ref.label||""}`;
-      const prior=refsByKey.get(refKey);
-      refsByKey.set(refKey,prior?{...prior,pageStart:Math.min(prior.pageStart,ref.pageStart),pageEnd:Math.max(prior.pageEnd,ref.pageEnd)}:ref);
-    }
-    const merged={...preferred};
-    for(const field of ["organization","location","tentNumber","approvedPower","controlRoom","powerDetails","otherText"])if(!merged[field]&&other[field])merged[field]=other[field];
-    unique.set(key,{...merged,region:isAreaSpecific(preferred)?preferred.region:(preferred.region||other.region),searchText:[...new Set([previous.searchText,record.searchText].filter(Boolean))].join(" "),keywords:[...new Set([...(previous.keywords||[]),...(record.keywords||[])])],localReferences:[...refsByKey.values()]});
+    unique.set(key,previous?mergeProject(previous,record):record);
   }
   return [...unique.values()];
+}
+
+// Built-in records have no local sources. Drop a local record only if its last source goes away.
+function filterReferences(records,keep) {
+  return records.flatMap(record=>{
+    const refs=record.localReferences||[];
+    const localReferences=refs.filter(keep);
+    return refs.length&&!localReferences.length?[]:[{...record,localReferences}];
+  });
 }
 
 if (typeof document !== "undefined") {
@@ -128,7 +162,7 @@ const updateStatus = document.querySelector("#update-app-status");
 const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const isStandalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true || new URLSearchParams(location.search).get("source") === "pwa";
 
-if (isStandalone) {
+if (isStandalone || !installHelp) {
   if (installCard) installCard.hidden = true;
 } else if (isIOS) {
   installHelp.textContent = "iPhoneではSafariの共有ボタンから「ホーム画面に追加」を選んでください。";
@@ -180,14 +214,11 @@ updateButton?.addEventListener("click", async () => {
   } finally { updateButton.disabled=false; }
 });
 
-if(location.protocol==="file:"){
+if(uploadStatus && location.protocol==="file:"){
   document.querySelectorAll(".slot-file-input").forEach(input=>input.disabled=true);
   uploadStatus.textContent="資料の登録にはGitHub PagesなどHTTPSのURLで開いてください。この単体HTMLは検索・閲覧用です。";
 }
 const localDocuments = [];
-let pendingProjectImport = [];
-let pendingDocument = null;
-let pendingPowerReading = null;
 const generatedStorageKey = "festival-search-generated-projects-v1";
 const powerGroups=[
   {id:"indoor",area:"屋内",areaKey:"indoor",items:[["third","第三エリア"],["second","第二エリア"],["first","第一エリア"],["taiiku","体芸エリア"],["other","その他"]]},
@@ -218,13 +249,25 @@ function currentSlotDocument(slot){
     || [...documents].sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0))[0]
     || null;
 }
-function renderUploadSlots(){for(const slot of uploadSlots){const current=currentSlotDocument(slot);const statusNode=document.querySelector(`#slot-status-${slot.id}`);const label=document.querySelector(`label[for="slot-file-${slot.id}"]`);statusNode.textContent=current?`登録中：${current.name}`:"未登録";statusNode.title=current?.name||"この枠には資料が登録されていません";label.textContent=current?"差し替える":"PDFを選ぶ";}powerGroups.forEach(group=>updatePowerModeView(group.id));}
+function renderUploadSlots(){
+  if(!uploadStatus)return;
+  for(const slot of uploadSlots){
+    const current=currentSlotDocument(slot);
+    const statusNode=document.querySelector(`#slot-status-${slot.id}`);
+    const label=document.querySelector(`label[for="slot-file-${slot.id}"]`);
+    statusNode.textContent=current?`登録中：${current.name}`:"未登録";
+    statusNode.title=current?.name||"この枠には資料が登録されていません";
+    label.textContent=current?"差し替える":"PDFを選ぶ";
+  }
+  powerGroups.forEach(group=>updatePowerModeView(group.id));
+}
 function readPowerMode(groupId){try{return JSON.parse(localStorage.getItem(powerModeStorageKey)||"{}")[groupId]==="single"?"single":"multiple";}catch{return"multiple";}}
 function renderPowerSlotGroups(){
   const host=document.querySelector("#power-slot-groups");
+  if(!host)return;
   host.innerHTML=powerGroups.map(group=>{
     const mode=readPowerMode(group.id);
-    const cards=slots=>slots.map(slot=>`<article class="upload-slot" data-upload-slot="${slot.id}"><h4>${safe(slot.region)}</h4><p class="slot-current" id="slot-status-${slot.id}">読み込み中…</p><input id="slot-file-${slot.id}" class="slot-file-input" type="file" accept=".pdf,application/pdf" data-slot="${slot.id}"><div class="upload-actions"><label class="slot-file-label" for="slot-file-${slot.id}">PDFを選ぶ</label><button class="create-project-pages" data-slot="${slot.id}" type="button" disabled>企画を登録</button></div></article>`).join("");
+    const cards=slots=>slots.map(slot=>`<article class="upload-slot" data-upload-slot="${slot.id}"><h4>${safe(slot.region)}</h4><p class="slot-current" id="slot-status-${slot.id}">読み込み中…</p><input id="slot-file-${slot.id}" class="slot-file-input" type="file" accept=".pdf,application/pdf" data-slot="${slot.id}"><label class="slot-file-label" for="slot-file-${slot.id}">PDFを選ぶ</label></article>`).join("");
     const multi=powerSlots.filter(slot=>slot.areaKey===group.areaKey&&!slot.single);
     const single=powerSlots.filter(slot=>slot.areaKey===group.areaKey&&slot.single);
     return `<section class="power-group" data-power-group="${group.id}"><h3>電力シート · ${group.area}</h3><fieldset class="power-mode"><legend>登録方法</legend><label><input type="radio" name="power-mode-${group.id}" value="multiple" ${mode==="multiple"?"checked":""}>エリア別に複数ファイル</label><label><input type="radio" name="power-mode-${group.id}" value="single" ${mode==="single"?"checked":""}>全体を1ファイル</label></fieldset><p class="power-mode-note" data-mode-note></p><div class="power-mode-panel" data-mode-panel="multiple" ${mode!=="multiple"?"hidden":""}><div class="power-slot-grid">${cards(multi)}</div></div><div class="power-mode-panel" data-mode-panel="single" ${mode!=="single"?"hidden":""}><div class="power-slot-grid">${cards(single)}</div></div></section>`;
@@ -232,17 +275,11 @@ function renderPowerSlotGroups(){
   host.addEventListener("change",event=>{
     const radio=event.target.closest('input[type="radio"][name^="power-mode-"]');if(!radio)return;
     const groupId=radio.name.replace("power-mode-","");
-    const pendingSlot=powerSlots.find(slot=>slot.id===pendingDocument?.slotId)||powerSlots.find(slot=>slot.id===pendingPowerReading);
-    if(pendingSlot?.areaKey===groupId&&Boolean(pendingSlot.single)!==(radio.value==="single")){
-      radio.checked=false;rootModeChoice(groupId,pendingSlot.single?"single":"multiple").checked=true;
-      uploadStatus.textContent="読み取り済みの企画を登録または取り消してから、登録方法を変更してください。";return;
-    }
     try{const modes=JSON.parse(localStorage.getItem(powerModeStorageKey)||"{}");modes[groupId]=radio.value;localStorage.setItem(powerModeStorageKey,JSON.stringify(modes));}catch{}
     updatePowerModeView(groupId);
   });
   powerGroups.forEach(group=>updatePowerModeView(group.id));
 }
-function rootModeChoice(groupId,mode){return document.querySelector(`[name="power-mode-${groupId}"][value="${mode}"]`);}
 function updatePowerModeView(groupId){
   const root=document.querySelector(`[data-power-group="${groupId}"]`);if(!root)return;
   const mode=root.querySelector(`input[name="power-mode-${groupId}"]:checked`)?.value||"multiple";
@@ -251,16 +288,16 @@ function updatePowerModeView(groupId){
   root.querySelector("[data-mode-note]").textContent=inactive.length?`別の登録方法にも資料があります（${inactive.map(item=>`${item.slot.region}：${item.doc.name}`).join("、")}).これらの資料も企画検索の対象です。`:"登録したファイル名は各項目に表示されます。";
 }
 renderPowerSlotGroups();
-function withoutDocumentReferences(record,ids){const removed=new Set(ids);const oldRefs=record.localReferences||[];const localReferences=oldRefs.filter(ref=>!removed.has(ref.docId));return{record:{...record,localReferences},keep:!oldRefs.length||localReferences.length>0};}
-async function removeObsoleteSlotDocuments(ids){if(!ids.length)return;for(const id of ids)await dbAction("readwrite","delete",id);const saved=JSON.parse(localStorage.getItem(generatedStorageKey)||"[]").map(record=>withoutDocumentReferences(record,ids)).filter(item=>item.keep).map(item=>item.record);localStorage.setItem(generatedStorageKey,JSON.stringify(saved));state.records=uniqueProjects(state.records.map(record=>withoutDocumentReferences(record,ids)).filter(item=>item.keep).map(item=>item.record));}
 function removeOrphanedProjectPages(){
   const sourceIds=new Set(localDocuments.map(doc=>doc.id));
   try{
     const saved=JSON.parse(localStorage.getItem(generatedStorageKey)||"[]");
-    const kept=saved.map(record=>{const oldRefs=record.localReferences||[];const localReferences=oldRefs.filter(ref=>sourceIds.has(ref.docId));return{record:{...record,localReferences},keep:!oldRefs.length||localReferences.length>0};}).filter(item=>item.keep).map(item=>item.record);
+    const keep=ref=>sourceIds.has(ref.docId);
+    const kept=filterReferences(saved,keep);
     if(kept.length!==saved.length)localStorage.setItem(generatedStorageKey,JSON.stringify(kept));
     const keptIds=new Set(kept.map(record=>record.id));
-    state.records=uniqueProjects(state.records.map(record=>{const oldRefs=record.localReferences||[];const localReferences=oldRefs.filter(ref=>sourceIds.has(ref.docId));return{record:{...record,localReferences},keep:!oldRefs.length||localReferences.length>0};}).filter(item=>item.keep).map(item=>item.record).filter(record=>!(record.localReferences||[]).length||keptIds.has(record.id)));
+    state.records=uniqueProjects(filterReferences(state.records,keep)
+      .filter(record=>!record.localReferences.length||keptIds.has(record.id)));
   }catch(error){console.warn("保存済み企画ページを確認できませんでした",error);}
 }
 async function indexUnindexedWiringPdfs(){
@@ -274,7 +311,24 @@ async function indexUnindexedWiringPdfs(){
     }catch(error){console.warn(`配線図「${doc.name}」の再読み取りに失敗しました`,error);}
   }
 }
-async function loadLocalDocuments() { let loaded=false;try { localDocuments.forEach(d=>d.url&&URL.revokeObjectURL(d.url)); localDocuments.splice(0,localDocuments.length,...(await dbAction("readonly","getAll")).map(d=>({...d,local:true,url:URL.createObjectURL(d.blob)}))); await indexUnindexedWiringPdfs(); loaded=true; } catch(e) { uploadStatus.textContent="端末保存を使えません。HTTPSで配布したアプリをインストールして開いてください。"; console.warn(e); } if(loaded)removeOrphanedProjectPages();renderUploadSlots();if(loaded)render(); }
+async function loadLocalDocuments() {
+  try {
+    const documents=await dbAction("readonly","getAll");
+    localDocuments.forEach(d=>d.url&&URL.revokeObjectURL(d.url));
+    localDocuments.splice(0,localDocuments.length,...documents.map(d=>({
+      ...d,local:true,url:URL.createObjectURL(d.blob)
+    })));
+    await indexUnindexedWiringPdfs();
+  } catch(error) {
+    if(uploadStatus)uploadStatus.textContent="端末保存を使えません。HTTPSで公開したアプリを開き、保存設定を確認してください。";
+    console.warn(error);
+    renderUploadSlots();
+    return;
+  }
+  removeOrphanedProjectPages();
+  renderUploadSlots();
+  render();
+}
 function mergeGeneratedRecords(baseRecords) {
   try {
     const original=JSON.parse(localStorage.getItem(generatedStorageKey)||"[]");
@@ -287,84 +341,104 @@ function mergeGeneratedRecords(baseRecords) {
 }
 document.querySelector("#projects-tab")?.addEventListener("click",()=>{document.querySelector("#project-search").hidden=false;document.querySelector("#document-search").hidden=true;document.querySelector("#results").hidden=false;document.querySelector("#projects-tab").classList.add("active");document.querySelector("#documents-tab").classList.remove("active");});
 document.querySelector("#documents-tab")?.addEventListener("click",()=>{document.querySelector("#project-search").hidden=true;document.querySelector("#document-search").hidden=false;document.querySelector("#results").hidden=true;document.querySelector("#documents-tab").classList.add("active");document.querySelector("#projects-tab").classList.remove("active");loadLocalDocuments();});
-function renderImportReview(projects) {
-  pendingProjectImport = projects;
-  const review = document.querySelector("#import-review");
-  document.querySelector("#import-preview").innerHTML = projects.map((record,index)=>`<article class="import-card" data-project-index="${index}"><h3>PDF ${record.sourcePage}ページから検出 · ${record.area === "indoor" ? "屋内" : "屋外"}</h3>${recordFields(record).map(([label,value,id])=>`<label>${safe(label)}<input data-field="${safe(id)}" value="${safe(id==="approvedPower"?formatApprovedPower(value):value)}"></label>`).join("")}<p class="meta">この企画の電力シート：${record.localReferences[0].pageStart}〜${record.localReferences[0].pageEnd}ページ</p></article>`).join("");
-  document.querySelectorAll(".create-project-pages").forEach(button=>{
-    const selected=button.dataset.slot===pendingDocument?.slotId;
-    button.disabled=!selected||projects.length===0;
-    button.textContent=selected?(pendingDocument?.replacing?"確認して差し替える":"企画を登録") : "企画を登録";
+let registering=false;
+async function saveSlot(item,oldIds,records){
+  const previous=localStorage.getItem(generatedStorageKey);
+  let next=null;
+  if(records){
+    const replaced=new Set([item.id,...oldIds]);
+    const retained=filterReferences(JSON.parse(previous||"[]"),ref=>!replaced.has(ref.docId));
+    next=JSON.stringify([...retained,...records]);
+  }
+  const db=await dbReady;
+  await new Promise((resolve,reject)=>{
+    const tx=db.transaction("documents","readwrite");
+    const store=tx.objectStore("documents");
+    let failure,updated=false;
+    tx.oncomplete=()=>resolve();
+    tx.onabort=()=>{
+      try{
+        if(updated&&localStorage.getItem(generatedStorageKey)===next){
+          if(previous===null)localStorage.removeItem(generatedStorageKey);
+          else localStorage.setItem(generatedStorageKey,previous);
+        }
+      }finally{reject(failure||tx.error||new Error("資料を保存できませんでした。"))}
+    };
+    for(const id of oldIds)store.delete(id);
+    // Abort the PDF replacement if the project index cannot be saved.
+    store.put(item).onsuccess=()=>{
+      if(!records)return;
+      try{
+        if(localStorage.getItem(generatedStorageKey)!==previous)throw Error("別の画面で資料が変更されました。開き直してください。");
+        localStorage.setItem(generatedStorageKey,next);
+        updated=true;
+      }catch(error){failure=error;tx.abort()}
+    };
   });
-  review.hidden = projects.length === 0;
+  if(records){
+    mergeGeneratedRecords(baseData);
+    if(!localStorage.getItem(versionKey)){
+      try{localStorage.setItem(versionKey,layoutKey())}catch{/* Recheck the layout on next launch. */}
+    }
+  }
 }
+
+function recordsFromSheet(projects,item){
+  return projects.map(p=>{
+    p.localReferences[0].docId=item.id;
+    p.region=item.region||"";
+    p.id=item.id+"-page-"+p.sourcePage;
+    return p;
+  });
+}
+
 document.querySelectorAll(".slot-file-input").forEach(input=>input.addEventListener("change",async event=>{
-  const file=event.target.files[0];if(!file)return;
-  const slot=uploadSlots.find(item=>item.id===event.target.dataset.slot);if(!slot)return;
-  if(slot.type==="電力シート"){pendingDocument=null;pendingPowerReading=slot.id;renderImportReview([]);}
+  const file=input.files[0];
+  const slot=uploadSlots.find(item=>item.id===input.dataset.slot);
+  input.value="";
+  if(!file||!slot||registering||refreshing)return;
   const existing=currentSlotDocument(slot);
+  if(existing&&!window.confirm(`「${existing.name}」を「${file.name}」に差し替えます。よろしいですか？`)){
+    uploadStatus.textContent="差し替えを取り消しました。登録済みの資料は変更されていません。";
+    return;
+  }
+  registering=true;
+  const controls=document.querySelectorAll('.slot-file-input:enabled, #power-slot-groups input[type="radio"]:enabled, #refresh-data:enabled');
+  controls.forEach(control=>control.disabled=true);
   const slotId=`slot:${slot.id}`;
   const oldIds=slotDocuments(slot).filter(doc=>doc.id!==slotId).map(doc=>doc.id);
-  const item={id:slotId,slotId:slot.id,name:file.name,type:slot.type,area:slot.area,region:slot.region||"",terms:"",blob:file,local:true,updatedAt:Date.now()};
+  const item={id:slotId,slotId:slot.id,name:file.name,type:slot.type,area:slot.area,region:slot.region||"",blob:file,local:true,updatedAt:Date.now()};
   try{
     if(!/\.pdf$/i.test(file.name))throw new Error("PDFファイルを選んでください。");
     uploadStatus.textContent=`${slot.type}（${slot.area}）を読み取っています…`;
     const parser=await window.FestivalPdfImportReady;
     if(!parser)throw new Error("PDFの読み取りにはHTTPSで開いたアプリが必要です。");
-    const info=await parser.inspectPdf(file);item.pageCount=info.pageCount;item.terms=info.text;if(slot.type==="配線図")item.pageTexts=info.pages;
+    let records=null;
     if(slot.type==="電力シート"){
       await Sopo.ready;
-      const extracted=await parser.extractPowerSheet(file,slot.areaKey);
-      if(!extracted.projects.length)throw new Error("企画情報のあるページが見つかりません。文字情報のある電力シートPDFを選んでください。");
-      if(extracted.projects.some(project=>project.area!==slot.areaKey))throw new Error(`このPDFには${slot.area}以外の企画も含まれています。該当する屋内／屋外の電力シートを選んでください。`);
-      item.terms=[item.terms,...extracted.projects.map(project=>`${project.projectNumber} ${project.projectName} ${project.organization}`)].join(" ").trim();
-      extracted.projects.forEach(project=>{project.localReferences[0].docId=item.id;project.region=slot.region;});
-      pendingDocument={item,slotId:slot.id,replacing:Boolean(existing),removeIds:oldIds};
-      renderImportReview(extracted.projects);
-      uploadStatus.textContent=`${extracted.projects.length}件の企画候補です。内容を確認し、上のボタンで登録してください。`;
+      const {projects,pageCount}=await parser.extractPowerSheet(file,slot.areaKey);
+      if(!projects.length)throw new Error("企画情報のあるページが見つかりません。文字情報のある電力シートPDFを選んでください。");
+      if(projects.some(p=>p.area!==slot.areaKey))throw new Error(`${slot.area}の電力シートを選んでください。`);
+      item.pageCount=pageCount;
+      records=recordsFromSheet(projects,item);
     }else{
-      if(existing&&!window.confirm(`「${existing.name}」を「${file.name}」に差し替えます。よろしいですか？`))return;
-      await dbAction("readwrite","put",item);await removeObsoleteSlotDocuments(oldIds);await loadLocalDocuments();
-      uploadStatus.textContent=`${slot.type}（${slot.area}）に「${file.name}」を${existing?"差し替えました":"登録しました"}。`;
+      const info=await parser.inspectPdf(file);
+      item.pageCount=info.pageCount;
+      item.terms=info.text;
+      item.pageTexts=info.pages;
     }
-  }catch(error){uploadStatus.textContent=`登録できませんでした：${error.message||"端末の保存領域を確認してください"}`;console.error(error);}
-  finally{if(slot.type==="電力シート")pendingPowerReading=null;event.target.value="";}
-}));async function saveProjectPages(){
-  if(!pendingDocument){uploadStatus.textContent="先に電力シートを選んでください。";return;}
-  if(pendingDocument.replacing&&!window.confirm(`「${localDocuments.find(doc=>doc.id===pendingDocument.item.id)?.name||"登録済み資料"}」を選んだ電力シートに差し替え、企画ページを更新します。よろしいですか？`))return;
-  const cards=[...document.querySelectorAll(".import-card")];
-  const records=cards.map(card=>{
-    const project={...pendingProjectImport[Number(card.dataset.projectIndex)]};
-    const value=name=>card.querySelector(`[data-field="${name}"]`)?.value.trim()||"";
-    project.projectNumber=value("projectNumber"); project.projectName=value("projectName"); project.organization=value("organization"); project.approvedPower=value("approvedPower");
-    project.controlRoom=value("controlRoom"); project.powerDetails=value("powerDetails");
-    if(project.area==="indoor") project.location=value("place"); else project.tentNumber=value("place");
-    if(project.extraFields) project.extraFields=Object.fromEntries(Object.keys(project.extraFields).map(id=>[id,value(id)]));
-    project.id=`${project.localReferences[0].docId}-page-${project.sourcePage}`;
-    return project;
-  }).filter(project=>project.projectNumber&&project.projectName);
-  try {
-    const existing=JSON.parse(localStorage.getItem(generatedStorageKey)||"[]");
-    const docId=pendingDocument.item.id,obsoleteIds=new Set([docId,...pendingDocument.removeIds]);
-    const retained=existing.map(record=>withoutDocumentReferences(record,[...obsoleteIds])).filter(item=>item.keep).map(item=>item.record);
-    const byId=new Map([...retained,...records].map(record=>[record.id,record]));
-    const saved=[...byId.values()];
-    await dbAction("readwrite","put",pendingDocument.item);
-    await removeObsoleteSlotDocuments(pendingDocument.removeIds);
-    localStorage.setItem(generatedStorageKey,JSON.stringify(saved));
-    mergeGeneratedRecords(baseData);
-    if(!localStorage.getItem(versionKey))localStorage.setItem(versionKey,layoutKey());
-    pendingDocument=null; pendingProjectImport=[];
-    document.querySelector("#import-review").hidden=true;
-    renderImportReview([]);
-    uploadStatus.textContent=`${records.length}件の企画ページを作成しました。引き続き資料の登録状況を確認できます。`;
+    await saveSlot(item,oldIds,records);
     await loadLocalDocuments();
+    const result=`${slot.type}（${slot.area}）に「${file.name}」を${existing?"差し替えました":"登録しました"}。`;
+    uploadStatus.textContent=result+(records?`${records.length}件の企画ページを作成しました。`:"");
     notice(syncLabel()+" ｜ "+state.records.length+"件");
-    render();
-  } catch(e) { uploadStatus.textContent="企画ページを保存できませんでした。端末の保存領域を確認してください。"; }
-}
-document.querySelectorAll(".create-project-pages").forEach(button=>button.addEventListener("click",saveProjectPages));
-document.querySelector("#cancel-project-pages")?.addEventListener("click",()=>{pendingDocument=null;pendingProjectImport=[];renderImportReview([]);uploadStatus.textContent="登録を取り消しました。端末内の資料は変更されていません。";});
+  }catch(error){
+    uploadStatus.textContent="登録できませんでした。"+(error.message||"端末の保存領域を確認してください。");
+  }finally{
+    registering=false;
+    controls.forEach(control=>control.disabled=false);
+  }
+}));
 
 function safe(value) {
   return String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -413,7 +487,7 @@ async function renderPdfViews() {
   }));
 }
 
-const filters=createFilters({input,state,results,render,safe,isLargePowerProject,formatApprovedPower});
+const filters=createFilters({input,state,results,render,safe,powerCategory});
 let resolved=[];
 function warning(record){
   if(record.matchWarning)return '<p class="conflict">照合を保留しています。'+safe(record.matchWarning)+'</p>';
@@ -533,7 +607,7 @@ function syncLabel(){
 }
 async function refreshData(force=false){
   if(refreshing)return;
-  if(pendingDocument||pendingPowerReading){notice("資料の登録またはキャンセル後に更新してください。",true);return}
+  if(registering)return;
   refreshing=true;
   const controls=[...document.querySelectorAll(".slot-file-input")].filter(x=>!x.disabled);
   controls.forEach(x=>x.disabled=true);
@@ -567,11 +641,7 @@ async function refreshData(force=false){
          expected.some(r=>!out.projects.some(p=>p.sourcePage===r.localReferences.find(ref=>ref.docId===d.id).pageStart))){
         throw Error(d.name+" の登録済みページを読み取れません。読み取り範囲を確認してください。");
       }
-      for(const p of out.projects){
-        p.localReferences[0].docId=d.id;p.region=d.region||"";
-        p.id=d.id+"-page-"+p.sourcePage;
-        records.push(p);
-      }
+      records.push(...recordsFromSheet(out.projects,d));
     }
     const stillCurrent=await dbAction("readonly","getAll");
     if(previous!==localStorage.getItem(generatedStorageKey)||stillCurrent.length!==localDocuments.length||
@@ -627,4 +697,4 @@ if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
 }
 }
 
-if (typeof module !== "undefined") module.exports = { detailFields, normalize, formatApprovedPower, isHighApprovedPower, isLargePowerProject, searchable, matchPdfPages, wiringPageSelection, uniqueProjects };
+if (typeof module !== "undefined") module.exports = { filterReferences, powerCategory, detailFields, normalize, formatApprovedPower, isHighApprovedPower, isLargePowerProject, searchable, matchPdfPages, wiringPageSelection, uniqueProjects };

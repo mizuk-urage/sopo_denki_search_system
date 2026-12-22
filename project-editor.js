@@ -56,7 +56,7 @@ export function makeEditor({draft,changed,el,button,sources,showProof,status}){
       for(const {doc,expected} of docs){
         if(!doc)continue;
         for(const [page,p] of [...expected].sort(([a],[b])=>a-b)){
-          const key=JSON.stringify([ProjectTools.matchKey(p),ProjectTools.nameKey(p.projectName)]);
+          const key=ProjectTools.sourceKey(p);
           if(seen.has(key))continue;
           seen.add(key);rows.push({doc,page,p,key});
         }

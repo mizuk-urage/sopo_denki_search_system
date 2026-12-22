@@ -1,5 +1,5 @@
 const assert = require("node:assert/strict");
-const { normalize, formatApprovedPower, isHighApprovedPower, isLargePowerProject, searchable, matchPdfPages, wiringPageSelection, uniqueProjects } = require("../app.js");
+const { filterReferences, powerCategory, normalize, formatApprovedPower, isHighApprovedPower, isLargePowerProject, searchable, matchPdfPages, wiringPageSelection, uniqueProjects } = require("../app.js");
 const data = require("../data/data.json");
 const fs = require("node:fs");
 const standalone = fs.readFileSync(require("node:path").join(__dirname, "../standalone.html"), "utf8");
@@ -15,7 +15,7 @@ assert.equal(normalize("００１２"), "0012");
 assert.equal(data.records.length, 0, "the shipped initial dataset is empty");
 assert.ok(standalone.includes('"records":[]'), "standalone HTML embeds the empty initial dataset");
 assert.ok(!searchHtml.includes("コピカツ") && !standalone.includes("コピカツ"), "the shipped search screen has no sample project name");
-assert.ok(serviceWorker.includes("festival-search-v77") && serviceWorker.includes('"./search.html"') && serviceWorker.includes('"./project.html"') && serviceWorker.includes('"./recover.html"'), "offline cache includes the search, recovery and dedicated project pages");
+assert.ok(serviceWorker.includes("festival-search-v79") && serviceWorker.includes('"./search.html"') && serviceWorker.includes('"./project.html"') && serviceWorker.includes('"./recover.html"'), "offline cache includes the search, recovery and dedicated project pages");
 assert.notEqual(normalize("0012"), normalize("12"));
 assert.equal(normalize(" C－4　屋 外 "), "c4屋外");
 assert.equal(formatApprovedPower("1600"), "1600W");
@@ -48,13 +48,12 @@ assert.ok(app.includes("currentSlotDocument") && app.includes("festival-search-l
 assert.ok(app.includes("project.html#project=") && fs.existsSync(require("node:path").join(projectRoot, "project.html")), "project titles open a separately cached detail page");
 assert.ok(pdfImport.includes("pages, text: pages.join" ) && app.includes("item.pageTexts=info.pages"), "wiring PDF page text is stored locally for offline project-name search");
 assert.ok(app.includes("企画名を検索できませんでした。前後の矢印で配線図全体を確認できます。") && app.includes("企画名は見つかりませんでした。配線図全体"), "wiring search reports no matches and explains the full-document fallback");
-assert.ok(app.includes("引き続き資料の登録状況を確認できます") && !app.includes("検索一覧から開けます。"), "power registration stays on the registration screen");
 assert.ok(!searchHtml.includes('id="doc-query"') && !app.includes("renderDocuments"), "uploaded PDFs are not displayed as standalone search results");
-assert.ok(app.includes('const slotId=`slot:${slot.id}`') && app.includes("removeIds:oldIds"), "replacing a slot uses a stable record and removes prior file IDs");
-assert.ok(searchHtml.includes("import-review") && app.includes("create-project-pages"), "power sheet candidates have a review-and-create step");
-assert.ok(app.includes("create-project-pages") && app.includes("upload-actions") && app.includes('value="multiple"') && app.includes('value="single"'), "power registration buttons sit beside uploads in both file modes");
+assert.ok(app.includes('const slotId=`slot:${slot.id}`') && app.includes("store.delete(id)"), "replacing a slot uses a stable record and removes prior file IDs");
+assert.ok(!searchHtml.includes("import-review") && !app.includes("create-project-pages"),"PDF selection needs no registration button");
+assert.ok(app.includes('value="multiple"') && app.includes('value="single"'));
 assert.ok(app.includes('"third","第三エリア"') && app.includes('"stone-plaza","石の広場周辺"') && app.includes('"matsumi","松美池周辺"') && app.includes('"outdoor",area:"屋外"') && app.includes('"other","その他"'), "indoor and outdoor region slots are configured, including outdoor other");
-assert.ok(guideHtml.includes("バージョン 1.8.1") && searchHtml.includes("バージョン 1.8.1"), "the current app version is visible on its guide and search pages");
+assert.ok(guideHtml.includes("バージョン 1.8.2") && searchHtml.includes("バージョン 1.8.2"), "the current app version is visible on its guide and search pages");
 assert.ok(guideHtml.includes('id="update-app"') && searchHtml.includes('id="update-app"') && app.includes("registration.update()"), "a subtle app update control is available on the guide and search screens");
 assert.ok(serviceWorker.includes('event.request.mode === "navigate"') && fs.existsSync(require("node:path").join(projectRoot, "recover.html")), "online navigations refresh from the network and a recovery page is available for older broken caches");
 assert.ok(app.includes("formatApprovedPower") && app.includes("isLargePowerProject") && app.includes("power-card-high") && fs.readFileSync(require("node:path").join(projectRoot,"styles.css"),"utf8").includes(".card.power-card-high"), "approved power shows watts and high-power project cards are highlighted");
@@ -70,7 +69,7 @@ assert.ok(!fs.readFileSync(require("node:path").join(projectRoot,"styles.css"),"
 const combined=uniqueProjects([{area:"indoor",projectNumber:"22",projectName:"展示",searchText:"keyword-from-first-file",id:"first",localReferences:[{docId:"power-a",role:"power",label:"電力シート",pageStart:1,pageEnd:2}]},{area:"indoor",projectNumber:"22",projectName:"展示",searchText:"keyword-from-second-file",id:"second",localReferences:[{docId:"power-b",role:"power",label:"電力シート",pageStart:4,pageEnd:5}]}]);
 assert.equal(combined.length,1);assert.equal(combined[0].localReferences.length,2);assert.ok(searchable(combined[0]).includes(normalize("keyword-from-first-file"))&&searchable(combined[0]).includes(normalize("keyword-from-second-file")),"multi-file project information, source references and search text are combined");
 assert.ok(app.includes('addEventListener("change",async event=>{') && app.includes("slot:${slot.id}"), "each slot accepts and replaces a local PDF");
-assert.ok(app.includes('await dbAction("readwrite","put",pendingDocument.item)') && app.includes("pendingDocument.replacing") && app.includes('extractPowerSheet(file,slot.areaKey)'), "reviewed indoor/outdoor power sheets create project pages");
+assert.ok(app.includes("await saveSlot(item,oldIds,records)") && app.includes("extractPowerSheet(file,slot.areaKey)"));
 assert.ok(pdfImport.includes("extractPowerSheet") && pdfImport.includes("pageStart") && pdfImport.includes("pageEnd"), "power sheets are split into per-project source page ranges");
 assert.ok(pdfAssets.cmaps.length > 0 && pdfAssets.standardFonts.length > 0, "PDF.js has local font maps for offline reading");
 assert.ok(serviceWorker.includes("pdfSupportFiles") && serviceWorker.includes("assets.json"), "PDF.js support assets are precached for offline use");
@@ -80,4 +79,24 @@ for (const file of pdfAssets.cmaps) assert.ok(fs.existsSync(require("node:path")
 for (const file of pdfAssets.standardFonts) assert.ok(fs.existsSync(require("node:path").join(projectRoot, "vendor/pdfjs/standard_fonts", file)), `missing offline font ${file}`);
 assert.ok(fs.existsSync(require("node:path").join(projectRoot, "vendor/pdfjs/LICENSE")), "vendored PDF.js license is included");
 assert.ok(fs.existsSync(require("node:path").join(projectRoot, "icons/icon-192.png")) && fs.existsSync(require("node:path").join(projectRoot, "icons/icon-512.png")), "installable app icons are included");
+
+
+assert.deepEqual(["","0 W","6.2 (360)","1,600 (1,601)"].map(approvedPower=>powerCategory({area:"indoor",approvedPower})),["未検出","0W","通常電力","大電力"]);
+const whole={area:"outdoor",projectNumber:"Ａ-００１",projectName:"同名",region:"全体",organization:"全体の団体",location:"場所",approvedPower:"100",localReferences:[{docId:"whole",pageStart:2,pageEnd:4}]};
+const regional={area:"outdoor",projectNumber:"a001",projectName:"同 名",region:"第一エリア",organization:"エリアの団体",localReferences:[{docId:"region",pageStart:3,pageEnd:5}]};
+for(const pair of [[whole,regional],[regional,whole]]){
+  const [one,...rest]=uniqueProjects(pair);
+  assert.equal(rest.length,0);
+  assert.equal(one.organization,"エリアの団体");
+  assert.equal(one.location,"場所");
+  assert.equal(one.localReferences.length,2);
+  const keep=filterReferences([one,whole,{id:"built-in"}],ref=>ref.docId==="region");
+  assert.equal(keep.length,2);
+  assert.deepEqual(keep[0].localReferences,regional.localReferences);
+  assert.equal(keep[1].id,"built-in");
+  assert.equal(one.localReferences.length,2);
+}
+
+const detailHtml=fs.readFileSync(require("node:path").join(projectRoot,"project.html"),"utf8");
+assert.ok(detailHtml.includes('id="results"')&&!detailHtml.includes('id="document-search"'));
 console.log("search tests passed");

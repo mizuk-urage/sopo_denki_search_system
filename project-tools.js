@@ -32,6 +32,8 @@
   const numberKey=v=>nameKey(v).replace(/[-‐‑‒–—―−﹣]/g,"")||nameKey(v);
   const identity=p=>JSON.stringify([p.area,String(p.projectNumber??"").trim()]);
   const matchKey=p=>JSON.stringify([p.area,numberKey(p.projectNumber)]);
+  // Source deduplication includes the name. Setting reconciliation checks it separately.
+  const sourceKey=p=>JSON.stringify([matchKey(p),nameKey(p.projectName)||p.id]);
   const fieldValue=(p,id)=>String((id.startsWith("extra_")?p.extraFields?.[id]:p[id])??"");
   const fieldKey=(id,v)=>id==="approvedPower"?nameKey(v).replace(/[w,]/g,""):nameKey(v);
   function parseId(key){
@@ -188,5 +190,5 @@
     }
     return p;
   }
-  globalThis.ProjectTools={nameKey,numberKey,matchKey,parseId,reconcile,rememberSource,cleanup,areas,config,initializeOutdoor,identity,validate,relevant,standard,hasRoom,circuits,effective};
+  globalThis.ProjectTools={sourceKey,nameKey,numberKey,matchKey,parseId,reconcile,rememberSource,cleanup,areas,config,initializeOutdoor,identity,validate,relevant,standard,hasRoom,circuits,effective};
 })();

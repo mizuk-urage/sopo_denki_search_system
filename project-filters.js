@@ -1,4 +1,4 @@
-function createFilters({input,state,results,render,safe,isLargePowerProject,formatApprovedPower}){
+function createFilters({input,state,results,render,safe,powerCategory}){
   const $=id=>document.getElementById(id);
   const {config,matchKey,nameKey,hasRoom}=ProjectTools;
   const settings=()=>config(Sopo.active);
@@ -51,19 +51,13 @@ function createFilters({input,state,results,render,safe,isLargePowerProject,form
     try{sessionStorage.setItem(key,JSON.stringify({q:input.value,area:state.filter,filters:selected}))}catch{}
   }
   const unique=values=>[...new Set(values.filter(Boolean))].sort((a,b)=>a.localeCompare(b,"ja",{numeric:true}));
-  function power(p){
-    const nums=formatApprovedPower(p.approvedPower).match(/\d[\d,]*(?:\.\d+)?/g);
-    if(!nums)return "未検出";
-    if(isLargePowerProject(p))return "大電力";
-    return nums.some(n=>Number(n.replaceAll(",",""))>0)?"通常電力":"0W";
-  }
   function choices(records){
     const c=settings();
     const groups=[
       ["flags","フラグ", [...c.flags,"未設定"],p=>{
         const mask=flags(p);return mask?c.flags.filter((_,i)=>mask&(1<<i)):["未設定"];
       }],
-      ["power","許可電力",c.power?["大電力","通常電力","0W","未検出"]:["大電力"],p=>[power(p)]],
+      ["power","許可電力",c.power?["大電力","通常電力","0W","未検出"]:["大電力"],p=>[powerCategory(p)]],
       ["region","エリア",c.region?unique(records.map(p=>p.region)):[],p=>[p.region]],
       ["room","控室",c.room?["あり","なし"]:[],p=>[hasRoom(p)?"あり":"なし"]]
     ];
