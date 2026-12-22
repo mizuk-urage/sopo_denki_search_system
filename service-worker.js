@@ -1,7 +1,7 @@
-const CACHE = "festival-search-v79";
+const CACHE = "festival-search-v81";
 const CORE_FILES = ["./", "./index.html", "./search.html", "./project.html", "./recover.html", "./styles.css", "./app.js", "./pdf-import.js", "./vendor/pdfjs/pdf.min.js", "./vendor/pdfjs/pdf.worker.min.js", "./vendor/pdfjs/assets.json", "./manifest.webmanifest", "./icons/icon-180.png", "./icons/icon-192.png", "./icons/icon-512.png", "./data/data.json"];
 
-CORE_FILES.push("./project-tools.js","./project-filters.js","./project-editor.js","./admin-settings.js","./admin.html","./admin.css", "./admin.js","./token-store.js");
+CORE_FILES.push("./project-tools.js","./project-filters.js","./project-editor.js","./admin-settings.js","./admin.html","./admin.css", "./admin.js","./admin-overview.js","./settings-history.js","./token-store.js");
 self.addEventListener("install", event => event.waitUntil((async () => {
   const cache = await caches.open(CACHE);
   await cache.addAll(CORE_FILES.map(file => new URL(file, self.registration.scope).href));

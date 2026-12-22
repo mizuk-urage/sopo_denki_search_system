@@ -18,29 +18,66 @@ const password="offline-browser-test-password",mockToken="github_pat_mock";
 const encrypted=await seal(mockToken,password);
 let published=null,writes=0,reads=0,deny=false;
 await c.route('**/publish-key.json',route=>route.fulfill({body:encrypted,contentType:'application/json'}));
-const headers={"access-control-allow-origin":"*","access-control-allow-methods":"GET, PUT, OPTIONS","access-control-allow-headers":"authorization,content-type,cache-control,pragma"};
+const headers={"access-control-allow-origin":"*","access-control-allow-methods":"GET, POST, PATCH, OPTIONS","access-control-allow-headers":"authorization,content-type,cache-control,pragma"};
 async function raw(route){
   assert(route.request().url().endsWith('/sopo_denki_search_system_key/main/settings.json'));
   return route.fulfill({headers,status:published?200:404,body:published||''});
 }
 await c.route("https://raw.githubusercontent.com/**",raw);
+const blobs=new Map(),snapshots=new Map();
+let pending,failUpdate=false;
+function blob(content){
+ const sha=require("node:crypto").createHash("sha1").update(content).digest("hex");
+ blobs.set(sha,content);
+ return sha;
+}
 await c.route("https://api.github.com/**",async route=>{
  const req=route.request();
  if(req.method()==="OPTIONS")return route.fulfill({status:204,headers});
- assert(req.url().includes('/sopo_denki_search_system_key/contents/settings.json'));
- assert(req.headers().authorization==="Bearer "+mockToken);
+ const url=new URL(req.url());
+ const key=url.pathname.split('/git/')[1];
+ const ok=json=>route.fulfill({headers,json});
+ const error=status=>route.fulfill({headers,status,json:{message:"error"}});
+ if(req.headers().authorization){
+   assert.equal(req.headers().authorization,"Bearer "+mockToken);
+   if(deny)return error(403);
+ }else assert(req.method()==="GET"&&(key==="trees/main"||key.startsWith("blobs/")));
  if(req.method()==="GET"){
-   reads++;
-   if(!published)return route.fulfill({status:404,headers});
-   return route.fulfill({headers,json:{type:"file",encoding:"base64",sha:"previous",content:Buffer.from(published).toString('base64')}});
+   if(key==="ref/heads/main"){reads++;return ok({object:{sha:"head"}})}
+   if(key==="commits/head")return ok({tree:{sha:"base"}});
+   if(key.startsWith("trees/")){
+     const tree=[...snapshots].map(([path,sha])=>({type:"blob",path,sha}));
+     if(published)tree.push({type:"blob",path:"settings.json",sha:blob(published)});
+     return ok({tree,truncated:false});
+   }
+   if(key.startsWith("blobs/")){
+     const content=blobs.get(key.slice(6));
+     return ok({encoding:"base64",content:Buffer.from(content).toString("base64"),size:Buffer.byteLength(content)});
+   }
  }
- if(deny)return route.fulfill({status:403,headers,json:{message:"Forbidden"}});
  const data=req.postDataJSON();
- assert.equal(data.branch,"main");assert.equal(data.sha,published?'previous':undefined);
- published=Buffer.from(data.content,"base64").toString();
+ if(key==="trees"){
+   assert.equal(data.base_tree,"base");pending=data.tree;
+   return ok({sha:"newTree"});
+ }
+ if(key==="commits"){
+   assert.deepEqual(data.parents,["head"]);assert.equal(data.tree,"newTree");
+   return ok({sha:"newCommit"});
+ }
+ assert.equal(key,"refs/heads/main");assert.equal(req.method(),"PATCH");
+ assert.deepEqual(data,{sha:"newCommit",force:false});
+ if(failUpdate)return error(409);
+ for(const f of pending){
+   if(f.path==="settings.json")published=f.content;
+   else{
+     assert.match(f.path,/^history\/[^/]+\.json$/);
+     assert(!snapshots.has(f.path));
+     snapshots.set(f.path,f.sha||blob(f.content));
+   }
+ }
  assert(!published.includes(mockToken)&&!published.includes(password));
  assert.equal(JSON.parse(published).schema,1);
- writes++;await route.fulfill({headers,json:{ok:true}});
+ writes++;return ok({ok:true});
 });
 // PC without a mouse, with the remote settings request held open.
 await p.addInitScript(()=>{
@@ -71,16 +108,34 @@ async function publish(pw=password){await p.fill('#publish-password',pw);await p
 await begin();
 assert((await p.innerText('#version')).includes("ver.--/--/--/--:--"));
 await publish("wrong");await p.waitForSelector('#confirm-publish:enabled');assert.equal(reads,0);
+await p.fill("#version-name","試験/第1版");
 const uploadStart=await p.evaluate(()=>Date.now());
 await publish();await p.waitForSelector('#publish-dialog',{state:'hidden'});assert.equal(writes,1);
 const first=JSON.parse(published).savedAt;
 assert(Date.parse(first)>=uploadStart);
+assert.match([...snapshots.keys()][0],/^history\/\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d-\d{3}_試験_第1版\.json$/);
+// Emulate a previous active setting without any history folder.
+snapshots.clear();
+await p.click("[data-tab=power]");
+await p.fill("#rules input >> nth=0","1900");
 await begin();
 assert((await p.innerText('#version')).includes(await p.evaluate(()=>formatSettingsVersion(Sopo.published.savedAt))));
 deny=true;await publish();await p.waitForSelector('#confirm-publish:enabled');
 assert.equal(await p.evaluate(()=>Sopo.published.savedAt),first);
 assert.equal(writes,1);deny=false;await p.click('#cancel-publish');
 await begin();await publish();await p.waitForSelector('#publish-dialog',{state:'hidden'});assert.equal(writes,2);
+assert.equal(snapshots.size,2);
+assert([...snapshots.keys()].some(k=>k.includes("名称なし")));
+assert.equal(JSON.parse(published).indoorWatts,1900);
+await p.waitForFunction(()=>document.querySelector("#key-history").children.length===2);
+assert.equal(await p.locator("#history-list option").first().textContent(),"アプリ本体のデフォルト設定");
+await p.selectOption("#history-list","1");
+p.once("dialog",d=>d.accept());
+await p.click("#history-load");
+await p.waitForFunction(()=>document.querySelector("#history-note").textContent.includes("読み込み済み"));
+assert.equal(await p.inputValue("#rules input >> nth=0"),"1600");
+assert.equal(JSON.parse(published).indoorWatts,1900);
+assert.equal(writes,2);
 const second=await browser.newContext({serviceWorkers:'block'}),q=await second.newPage();
 await second.route("https://raw.githubusercontent.com/**",raw);
 await q.goto(url+'index.html');await q.waitForFunction(()=>document.querySelector('h1').textContent==='公開テスト',null,{timeout:4000});
@@ -104,8 +159,18 @@ for(const bad of [null,"bad json",'{"schema":1}',JSON.stringify({...JSON.parse(g
   assert(await q.evaluate(()=>Sopo.published===Sopo.remote&&!!Sopo.remote&&!!Sopo.warning));
   assert.equal(await q.innerText("h1"),"公開テスト");
 }
-published=JSON.stringify({...JSON.parse(good),indoorWatts:999});
-await begin();await publish();await p.waitForSelector('#confirm-publish:enabled');assert.equal(writes,2);assert((await p.innerText('#publish-message')).includes('変更されています'));
+published=good;
+failUpdate=true;
+await begin();await publish();await p.waitForSelector('#confirm-publish:enabled');
+assert.equal(writes,2);assert.equal(snapshots.size,2);assert.equal(published,good);
+await p.click('#cancel-publish');failUpdate=false;
+await begin();await p.fill("#version-name","復元");await publish();
+await p.waitForSelector('#publish-dialog',{state:'hidden'});
+assert.equal(JSON.parse(published).indoorWatts,1600);
+assert.equal(snapshots.size,3);assert.equal(writes,3);
+console.log("PASS named history, legacy backup, draft restore, atomic failure, republish");
+published=JSON.stringify({...JSON.parse(published),indoorWatts:999});
+await begin();await publish();await p.waitForSelector('#confirm-publish:enabled');assert.equal(writes,3);assert((await p.innerText('#publish-message')).includes('変更されています'));
 console.log('PASS mock GitHub: wrong password, create, update, fresh browser, offline fallback, conflict');
 }catch(e){console.error(e.message.slice(0,480));process.exitCode=1}finally{await browser?.close();server.close()}
 });

@@ -37,3 +37,5 @@ key の `settings.json` では `schema` が設定形式、`savedAt` が設定の
 設定JSONの省略可能な `projects` に旗名 flags、属性 attributes、修正 changes と絞り込みの表示設定を保存します。changes のキーは [indoor または outdoor, 企画番号文字列] の JSON.stringify 結果です。複数選択の値は選択肢IDの配列、自由記述の値は文字列です。自由記述はキーワード検索だけに使い、絞り込みの候補には含めません。屋外の複数選択項目 `outdoorCircuit` は初期値として66個の選択肢を持ちます。`projects.outdoorPresetVersion` が未設定の旧設定では初回のみ項目を追加し、既存の同名の屋外複数選択項目は空の場合だけ補完します。値が1の設定では未使用かつ未変更の催事-G〜Jのみを取り除き、2に更新します。個人の旗は localStorage に3ビットで保存します。
 
 旧形式の先頭の年度は照合時に無視します。修正行には `_source: {name, fields}` を保存します。name は元の企画名、fields は修正対象ごとの比較元の値です。旧形式で元の名前がない場合は同じ屋内外・番号の候補が一意の場合だけ適用し、比較元がない修正値とシートの値が異なるときは競合とします。
+
+`versionName` は公開時に指定する任意の名前です。現行版は key 直下の `settings.json`、履歴は `history/YYYY-MM-DD_HH-mm-ss-SSS_名前.json` に同じ形式で保存します。同名の場合は連番を追加します。読み込み先は管理画面の下書きです。公開操作で日時を更新します。

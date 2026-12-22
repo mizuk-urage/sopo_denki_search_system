@@ -17,7 +17,7 @@
 1. 本体と key の両方でローカルの変更と公開先の最新版を確認します。管理画面からのアップロードは key の main に直接入ります。編集中のファイルがあれば内容を保って統合してください。
 2. 版を変更するときは README.md、ADMIN.md、index.html、search.html、tests/search.test.js を合わせ、CHANGELOG.md に記録します。検索画面や初期データを変えたら `node build-standalone.js` で単体版を再生成します。
 3. 端末に保存されるファイルが変わったら service-worker.js の CACHE を更新します。アプリ版が同じでも必要です。新しい依存ファイルがあれば初回の保存対象にも加えます。
-4. key の settings.json は本体の更新ごとに検証し、verifiedAppVersion に確認済みの版を記録します。独自の案内文や企画の修正を保持します。savedAt は管理画面のアップロード日時です。検証だけで書き換えません。
+4. key の settings.json は本体の更新ごとに検証し、verifiedAppVersion に確認済みの版を記録します。独自の案内文や企画の修正を保持します。管理画面の公開時は settings-history.js が settings.json と history/ をまとめて更新します。履歴は公開後に書き換えず保管します。savedAt は管理画面のアップロード日時です。検証だけで書き換えません。
 5. 下のテストを実行します。公開担当者が本体、続いて key を反映します。公開前に settings.json に競合記号がなく、JSON として読み込めることを確認してください。
 
 ## テスト

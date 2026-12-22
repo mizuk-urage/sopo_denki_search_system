@@ -1,3 +1,5 @@
+import {sendSettings,historyList,readVersion,filename} from "./settings-history.js";
+import {setupOverview} from "./admin-overview.js";
 import {makeEditor} from "./project-editor.js";
 import {unlock} from "./token-store.js";
 import * as pdfjs from "./vendor/pdfjs/pdf.min.js";
@@ -39,42 +41,65 @@ function changed(){
   status("未適用の変更があります。保存するには「この端末に適用」を押してください。");
   $("report").replaceChildren();
 }
-const settingsUrl="https://api.github.com/repos/"+Sopo.repo+"/contents/settings.json";
 function serialize(settings){return JSON.stringify(settings)+"\n"}
 function parseSettings(text){
   const raw=text.trim();
   return JSON.parse(raw.startsWith(prefix)?raw.slice(prefix.length).replace(/;$/,""):raw);
 }
-async function sendSettings(token,next){
-  const options={headers:{Authorization:"Bearer "+token,Accept:"application/vnd.github+json"},
-    credentials:"omit",redirect:"error",cache:"no-store",referrerPolicy:"no-referrer"};
-  const conflict="GitHub上の設定が変更されています。公開版を再読み込みして変更点を確認してください。";
-  async function request(url,body){
-    const res=await fetch(url,{...options,signal:AbortSignal.timeout(30000),
-      ...(body?{method:"PUT",body:JSON.stringify(body),headers:{...options.headers,"Content-Type":"application/json"}}:{})});
-    if((res.status===404||res.status===409)&&!body&&!Sopo.remote)return null;
-    if(res.status===409||res.status===422)throw Error(conflict);
-    if(!res.ok)throw Error("GitHubからの応答 "+res.status+"。トークンの有効期限、対象リポジトリ、書き込み権限、ブランチの保護設定を確認してください。");
-    return res.json();
+function setupHistory(){
+  const list=$("history-list"),reload=$("history-refresh"),load=$("history-load"),note=$("history-note");
+  const group=$("key-history");
+  let versions=[],revision=0,loading=false;
+  async function update(){
+    const id=++revision;
+    const selected=versions[Number(list.value)]?.sha;
+    const useDefaults=list.value==="defaults";
+    group.replaceChildren();
+    versions=[];
+    list.value="defaults";
+    if(!navigator.onLine){
+      note.textContent="オフラインです。デフォルト設定はそのまま読み込めます。";
+      return;
+    }
+    note.textContent="key の履歴を取得中…";
+    try{
+      const files=await historyList();
+      if(id!==revision)return;
+      versions=files;
+      group.replaceChildren(...files.map((f,i)=>new Option(f.label,String(i))));
+      const index=files.findIndex(f=>f.sha===selected);
+      if(!useDefaults&&index>=0)list.value=String(index);
+      note.textContent=files.length?"key の履歴は新しい順です。日時は日本時間です。":"key に保存された設定はありません。";
+    }catch(e){if(id===revision)note.textContent="履歴を取得できません。"+e.message}
   }
-  const file=await request(settingsUrl+"?ref=main");
-  if(file){
-    if(!file.sha||file.encoding!=="base64"||file.type!=="file"||file.size>800000)throw Error("設定用リポジトリの settings.json を確認できません。");
-    const raw=new TextDecoder().decode(Uint8Array.from(atob(file.content),c=>c.charCodeAt(0)));
-    let remote;
-    try{remote=validate(JSON.parse(raw))}catch{throw Error("公開設定が不正なため更新を中止しました。")}
-    if(JSON.stringify(remote)===JSON.stringify(next))return {data:remote,message:"この設定はアップロード済みです。"};
-    if(JSON.stringify(remote)!==JSON.stringify(Sopo.remote))throw Error(conflict);
-  }
-  // Local preview timestamps must never become the shared version.
-  const data=validate({...next,savedAt:new Date().toISOString()});
-  const bytes=new TextEncoder().encode(serialize(data));
-  let binary="";
-  for(const byte of bytes)binary+=String.fromCharCode(byte);
-  await request(settingsUrl,{branch:"main",sha:file?.sha,content:btoa(binary),message:"管理設定を更新 "+formatSettingsVersion(data.savedAt)});
-  return {data,message:"アップロードしました。他の端末では数分後にオンラインで開き直してください。"};
+  reload.onclick=update;
+  load.onclick=async()=>{
+    if(loading)return;
+    const builtin=list.value==="defaults";
+    const version=versions[Number(list.value)];
+    if(!builtin&&!version)return;
+    const label=list.selectedOptions[0].text;
+    if(!confirm(label+" を編集画面に読み込みますか？\n編集中の内容は置き換わります。公開中の設定は変わりません。"))return;
+    const id=revision;
+    loading=list.disabled=load.disabled=reload.disabled=true;
+    note.textContent="設定を確認中…";
+    try{
+      const data=builtin?defaults:await readVersion(version);
+      if(id!==revision||$("share").hidden)return;
+      setDraft(data);
+      note.textContent="読み込み済み　"+label;
+    }catch(e){note.textContent="設定を読み込めません。"+e.message}
+    finally{loading=list.disabled=load.disabled=reload.disabled=false}
+  };
+  return update;
 }
-function setupPublishing(){
+function setDraft(data){
+  draft=structuredClone(data);
+  selected="projectName";
+  refresh();changed();
+  status("設定を読み込みました。各タブで確認し、「この端末に適用」を押してください。共有する場合はその後にアップロードします。");
+}
+function setupPublishing(updateHistory){
   window.addEventListener("pagehide",()=>{$("publish-password").value=""});
   const dialog=$("publish-dialog"),input=$("publish-password"),submit=$("confirm-publish"),message=$("publish-message");
   $("publish").onclick=()=>{
@@ -86,7 +111,7 @@ function setupPublishing(){
     list.querySelector("pre").textContent=JSON.stringify(edits,null,2);
     list.open=Object.keys(edits).length>0;
     $("publish-version").textContent="現在の公開版　"+formatSettingsVersion(published.savedAt);
-    message.textContent="";input.value="";submit.disabled=false;dialog.showModal();
+    $("version-name").value="";message.textContent="";input.value="";submit.disabled=false;dialog.showModal();
   };
   $("cancel-publish").onclick=()=>dialog.close();
   dialog.onclose=()=>{input.value=""};
@@ -105,11 +130,11 @@ function setupPublishing(){
       try{token=await unlock(await envelope.text(),password)}
       catch{throw Error("公開用パスワードが違うか、暗号化ファイルが古い可能性があります。")}
       message.textContent="GitHubの設定を確認しています…";
-      const result=await sendSettings(token,validate(applied));
+      const result=await sendSettings(token,validate(applied),$("version-name").value);
       Sopo.remember(result.data);
       applied=published=result.data;
       version();
-      dialog.close();status(result.message);
+      dialog.close();status(result.message);updateHistory();
     }catch(e){
       message.textContent=e instanceof TypeError||e.name==="TimeoutError"?"通信を確認できません。再試行前にGitHubの更新状況を確認してください。":e.message;
       submit.disabled=false;
@@ -118,19 +143,29 @@ function setupPublishing(){
 }
 const editor=makeEditor({draft:()=>draft,changed,el,button,sources,showProof,status});
 function start(){
-  setupPublishing();
+  const updateHistory=setupHistory();
+  setupPublishing(updateHistory);
   $("gate").hidden=true;
   $("editor").hidden=false;
   version();
   status(Sopo.warning||"編集内容はこの端末だけで確認できます。配布の手順は「設定の共有」にあります。");
-  for(const b of document.querySelectorAll("nav button")) b.onclick=()=>{
-    if(b.dataset.tab==="projects")editor.open();
-    for(const tab of document.querySelectorAll("nav button")){
-      $(tab.dataset.tab).hidden=tab!==b;
-      tab.classList.toggle("active",tab===b);
+  const tabs=[...document.querySelectorAll("nav [data-tab]")];
+  const showOverview=setupOverview(()=>draft,id=>openTab(id,true));
+  function openTab(id,focus=false){
+    for(const tab of tabs){
+      const shown=tab.dataset.tab===id;
+      $(tab.dataset.tab).hidden=!shown;
+      tab.classList.toggle("active",shown);
+      tab.setAttribute("aria-pressed",String(shown));
+      if(shown&&focus)tab.focus({preventScroll:true});
     }
-  };
-  document.querySelector("nav button").click();
+    if(id==="share")updateHistory();
+    if(id==="overview")showOverview();
+    if(id==="projects")editor.open();
+    window.scrollTo(0,0);
+  }
+  for(const tab of tabs)tab.onclick=()=>openTab(tab.dataset.tab);
+  openTab("overview");
   window.onbeforeunload=e=>{if(dirty){e.preventDefault();e.returnValue=true}};
   $("apply").onclick=()=>{
     try{
@@ -146,7 +181,7 @@ function start(){
     if(dirty||!applied.savedAt) return status("先に「この端末に適用」で設定を保存してください。",true);
     const link=document.createElement("a");
     link.href=URL.createObjectURL(new Blob([serialize(applied)],{type:"application/json"}));
-    link.download="settings.json"; link.click();
+    link.download=filename(applied); link.click();
     setTimeout(()=>URL.revokeObjectURL(link.href),30000);
   };
   $("upload").onchange=async e=>{
@@ -154,10 +189,7 @@ function start(){
     if(!file||dirty&&!confirm("編集中の内容を置き換えますか？"))return;
     try{
       const data=parseSettings(await file.text());
-      draft=structuredClone(data===null?defaults:validate(data));
-      selected="projectName";
-      refresh(); changed();
-      status("設定を読み込みました。内容を確認して適用してください。");
+      setDraft(data===null?defaults:validate(data));
     }catch(err){status("設定を読み込めません。"+err.message,true)}
   };
   $("revert").onclick=()=>{
